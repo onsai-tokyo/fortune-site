@@ -2,7 +2,7 @@ import { webGuestRouter } from './webGuest.js'
 import { Router } from 'express'
 import { requireAuth, type AuthRequest } from '../middleware/auth.js'
 import { getSupabaseUser } from '../lib/supabaseUser.js'
-import { readingRouter } from './reading.js'
+import { readSavedCards, readingRouter } from './reading.js'
 import { coupleTimelineRouter } from './coupleTimeline.js'
 import { partnersRouter } from './partners.js'
 import { webPreviewRouter } from './webPreview.js'
@@ -37,6 +37,7 @@ webRouter.put('/reading/saves/:saveKey', async (req: AuthRequest, res) => {
 })
 // No global FREE_QUESTION_LIMIT mutation: the existing iOS routes keep their policy.
 webRouter.post('/reading/conversations/:id/questions', (_req, res) => { res.status(403).json({code:'WEB_READING_QUESTIONS_DISABLED',error:'読みものへの無料質問はWeb版では提供していません。'}) })
+webRouter.get('/reading/:id/cards', (req, res) => readSavedCards(req, res, true))
 webRouter.use('/reading', webReadingsRouter, coupleTimelineRouter, readingRouter)
 webRouter.use('/partners', partnersRouter)
 webRouter.use('/preview', webPreviewRouter)

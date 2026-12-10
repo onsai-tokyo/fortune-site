@@ -6,7 +6,7 @@ import {cardPurchasesEnabled} from '../lib/readingCardPurchases.js'
 import { loadTimelineContext,timelineEnabled } from '../lib/timelineContext.js'
 import { refreshSavedTimelineCards, SAVED_TIMELINE_REVISION } from '../lib/report/savedTimelineCards.js'
 import { handlePartnerReading } from './partnerReading.js'
-import { Router } from 'express'
+import { Router, type Response } from 'express'
 import Anthropic from '@anthropic-ai/sdk'
 import rateLimit from 'express-rate-limit'
 import { requireAuth, AuthRequest } from '../middleware/auth.js'
@@ -22,6 +22,7 @@ import { buildAnswerSystemPrompt } from '../lib/report/answerPrompt.js'
 import { randomUUID } from 'node:crypto'
 import { questionRPC, QuestionDependencyError } from '../lib/questionOperation.js'
 import { storedReportFromCalculatedData } from '../lib/report/storedReport.js'
+import { webCompatibilityReport, WEB_COMPATIBILITY_REVISION } from '../lib/report/compatibilityV24/webReading.js'
 import { selfTimingHistoryFromBirthSnapshot, timingHistoryFromBirthSnapshot } from '../lib/report/coupleTimingHistory.js'
 import { buildChartSections } from '../lib/report/chartSections.js'
 import { correlationId } from '../lib/apiError.js'
@@ -268,18 +269,20 @@ readingRouter.get('/:id/timing-history', requireAuth, async (req: AuthRequest, r
 
 readingRouter.get('/:id/partner-reading', requireAuth, (req:AuthRequest,res)=>handlePartnerReading(req,res))
 
-readingRouter.get('/:id/cards', requireAuth, async (req: AuthRequest, res) => {
+export async function readSavedCards(req: AuthRequest, res: Response, web = false) {
   const { data, error } = await getSupabaseAdmin().from('reading_conversations')
     .select('report_text,calculated_data,birth_data,kind,partner_profile_id,updated_at,reading_revision_id').eq('id', req.params.id).eq('user_id', req.userId!).maybeSingle()
   if (error) { res.status(500).json({ error: 'カードを取得できませんでした' }); return }
   if (!data) { res.status(404).json({ error: '鑑定履歴が見つかりません' }); return }
-  const etag = `W/"${req.params.id}-${data.updated_at}-${SAVED_TIMELINE_REVISION}-${process.env.ANNUAL_READING_ENGINE ?? "legacy"}"`
+  const birth = data.birth_data as { _sourceKind?: string } | null
+  const expectedScope = data.kind === 'compatibility' || birth?._sourceKind === 'compatibility' ? 'couple' : 'self'
+  const reviseCompatibility = web && expectedScope === 'couple'
+  const webRevision = reviseCompatibility ? `-${WEB_COMPATIBILITY_REVISION}` : ''
+  const etag = `W/"${req.params.id}-${data.updated_at}-${SAVED_TIMELINE_REVISION}-${process.env.ANNUAL_READING_ENGINE ?? "legacy"}${webRevision}"`
   res.setHeader('ETag', etag)
   res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate')
   if (!cardPurchasesEnabled() && !timelineEnabled() && req.headers['if-none-match'] === etag) { res.status(304).end(); return }
   const report = storedReportFromCalculatedData(data.calculated_data) ?? buildStructuredReport(data.report_text)
-  const birth = data.birth_data as { _sourceKind?: string } | null
-  const expectedScope = data.kind === 'compatibility' || birth?._sourceKind === 'compatibility' ? 'couple' : 'self'
   let timelineContext = {}
   if (timelineEnabled() && expectedScope === 'self') {
     try { timelineContext=await loadTimelineContext(req.accessToken!,req.userId!,data.birth_data) }
@@ -290,16 +293,19 @@ readingRouter.get('/:id/cards', requireAuth, async (req: AuthRequest, res) => {
     .filter(card => card.tab !== 'chart' && card.kind !== 'chart')
     .filter(card => !card.scope || card.scope === expectedScope)
     .map(card => ({ ...card, scope: card.scope ?? expectedScope }))
+  const result = { ...report, cards, chartSections: report.chartSections ?? buildChartSections(data.calculated_data) }
   if(cardPurchasesEnabled()) {
     res.setHeader('Cache-Control','private, no-store')
     try {
       const project=await readingCardProjector(req.userId!,data)
-      res.json(projectedReport({...report,cards,chartSections:report.chartSections??buildChartSections(data.calculated_data)},project))
+      const projected = projectedReport(result, project)
+      res.json(reviseCompatibility ? webCompatibilityReport(projected) : projected)
     } catch {res.status(503).json({error:'購入済みの鑑定を確認できませんでした。再読み込みしてください。'})}
     return
   }
-  res.json({ ...report, cards, chartSections: report.chartSections ?? buildChartSections(data.calculated_data) })
-})
+  res.json(reviseCompatibility ? webCompatibilityReport(result) : result)
+}
+readingRouter.get('/:id/cards', requireAuth, (req, res) => readSavedCards(req, res))
 
 readingRouter.get('/reports/:token', requireAuth, async (req: AuthRequest, res) => {
   const db = getSupabaseUser(req.accessToken!)

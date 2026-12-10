@@ -40,10 +40,14 @@ function reversal(b:Bazi,t:Sukuyo,k:number):string {
 }
 // Python re \s includes U+001C–001F and U+0085, but excludes U+FEFF.
 export const characterCount = (text:string) => Array.from(text.replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/gu,'')).length
-export function composeCompatibility(a:unknown,b:unknown,relation:unknown) {
+export function compatibilityParts(a:unknown,b:unknown,relation:unknown) {
   if(typeof a!=='string' || typeof b!=='string' || typeof relation!=='string') throw new RangeError('相性鑑定の入力が不足しています')
   const ba=pairs.get(`${a}|${b}`),t=relations.get(relation)
   if(!ba || !t) throw new RangeError('相性鑑定の日柱または関係IDが不正です')
+  return { dayPillars: ba, mansionRelation: t }
+}
+export function composeCompatibility(a:unknown,b:unknown,relation:unknown) {
+  const { dayPillars: ba, mansionRelation: t } = compatibilityParts(a,b,relation)
   const rule=editorial.cross.find(r=>r.branch===ba.facts.primary_branch && r.family===t.family)
   const sections=ba.sections.map((s,k)=>{
     const body=s.body+'\n\n'+(rule?.bridge_texts[k]??'')+reversal(ba,t,k)+t.bodies[k]+editorial.endings[k]
