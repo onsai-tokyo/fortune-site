@@ -127,7 +127,7 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
       {!focused && <section className="px-5 pt-6">
         <Link to="/couple" className="flex items-center gap-3.5 rounded-card bg-fl-cream p-[18px]">
           <span className="flex flex-1 flex-col gap-1">
-            <span className="text-[15px] font-medium">相性・相手との年表はこちら</span>
+            <span className="text-[15px] font-medium">ふたりの年表はこちら</span>
             <span className="text-[13px] text-fl-body">{partner ? 'あなたの年と、ふたりの年を見比べる' : '相手を登録すると、ふたりの関係の流れが読めます'}</span>
           </span>
           <IconChevron size={18} />

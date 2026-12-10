@@ -66,6 +66,7 @@ export function CoupleIndexPage({ focus, onComplete }: { focus?: CoupleFocus; on
         <span className="text-xs tracking-[.12em] text-fl-moss">{focus ? '生年月日から読む、ふたりの関わり' : 'ふたりの年表'}</span>
         <h1 className="m-0 text-[28px] leading-[1.65]">{focus ? readingFocusPages[focus].heading : <>出会いから、いま。<br />ふたりの歩みを読む。</>}</h1>
         <p className="m-0 text-sm leading-[1.95] text-fl-body">{focus ? readingFocusPages[focus].intro : '近づく年も、それぞれの毎日を大切にする年も。ふたりの生年月日と出会った年から、関係の流れを一年ずつ読み解きます。'}</p>
+        {!focus && <Link to="/couple/compatibility" className="inline-flex min-h-[44px] items-center self-start text-sm text-fl-moss underline">ふたりの相性を読む</Link>}
         <NatureImage src={images.dunes} className="h-[180px] rounded-card" />
       </section>
       <CoupleBirthForm focus={focus} onComplete={onComplete} />

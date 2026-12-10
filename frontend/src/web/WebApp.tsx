@@ -29,6 +29,7 @@ import { homepageCopy } from '../../homepage-copy.js'
 // Web版専用。既存アプリ向け文書のソースは上書きしない。
 import { WebTermsPage as TermsPage, WebPrivacyPage as PrivacyPage, WebCommercePage as TokushohoPage } from './pages/LegalPages'
 const SupportPage = lazy(() => import('./pages/SupportPage').then(m => ({ default: m.SupportPage })))
+const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })))
 const LegacyReadingPage = lazy(() => import('./pages/LegacyReadingPage').then(m => ({ default: m.LegacyReadingPage })))
 const LegacyLoginPage = lazy(() => import('./pages/LegacyLoginPage').then(m => ({ default: m.LegacyLoginPage })))
 const LegacyLegalPage = lazy(() => import('./pages/LegacyLegalPage').then(m => ({ default: m.LegacyLegalPage })))
@@ -116,6 +117,7 @@ function AppRoutes() {
         <Route path="/uranai/aite-no-kimochi" element={<ReadingFocusPage key="aite" focus="aite" />} />
         <Route path="/uranai/konki" element={<ReadingFocusPage key="konki" focus="konki" />} />
         <Route path="/threads-launch" element={<TopPage />} />
+        <Route path="/couple/compatibility" element={<CompatibilityPage />} />
         <Route path="/couple/new" element={user(<PartnerNewPage />)} />
         <Route path="/couple/:partnerId" element={<CouplePage />} />
         <Route path="/compose" element={<Navigate to="/you" replace />} />
