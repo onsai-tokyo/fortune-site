@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit'
 import { generatePreview } from './preview.js'
 import { coupleSnapshot, snapshotTimeline, validateMeetingYear } from '../lib/report/coupleAllYears/snapshot.js'
 import { partnerReadingFromBirthSnapshot } from '../lib/report/partnerReading.js'
+import { birthMaterials } from '../lib/report/coupleAllYears/timeline.js'
+import { buildCompatibilityV24 } from '../lib/report/compatibilityV24/cards.js'
 
 export const webGuestRouter = Router()
 webGuestRouter.use(rateLimit({
@@ -29,6 +31,28 @@ webGuestRouter.post('/self', (req, res) => {
   if (!birth) { res.status(400).json({ error: '出生情報を確認してください。' }); return }
   req.body = birth
   return generatePreview(req, res, true)
+})
+
+webGuestRouter.post('/compatibility', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store')
+  const self = guestBirth(req.body?.self)
+  const partner = guestBirth(req.body?.partner)
+  if (!self || !partner) { res.status(400).json({ error: 'ふたりの出生情報を確認してください。' }); return }
+  const relationshipLabel = typeof req.body.relationshipLabel === 'string'
+    ? req.body.relationshipLabel.trim().slice(0, 30) || 'その他'
+    : 'その他'
+  try {
+    const a = birthMaterials(self)
+    const b = birthMaterials(partner)
+    const { cards } = buildCompatibilityV24(
+      { shichuDay: a.dayPillar, sukuyo: a.mansion },
+      { shichuDay: b.dayPillar, sukuyo: b.mansion },
+      relationshipLabel,
+    )
+    res.json({ cards })
+  } catch {
+    res.status(503).json({ error: '相性鑑定を読み込めませんでした。もう一度お試しください。' })
+  }
 })
 
 webGuestRouter.post('/couple', (req, res) => {
