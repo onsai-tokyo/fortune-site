@@ -6,7 +6,7 @@ import { webGuestRouter } from './webGuest.js'
 import { buildCompatibilityV24 } from '../lib/report/compatibilityV24/cards.js'
 import { birthMaterials } from '../lib/report/coupleAllYears/timeline.js'
 
-test('Web guest compatibility returns the seven existing chapters without a meeting year', async () => {
+test('Web guest compatibility returns seven edited chapters without a meeting year', async () => {
   const app = express()
   app.use(express.json())
   app.use('/api/web/guest', webGuestRouter)
@@ -23,15 +23,23 @@ test('Web guest compatibility returns the seven existing chapters without a meet
     const response = await send('/compatibility', pair)
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
-    const { cards } = await response.json()
+    const { cards, compatibilityBasis } = await response.json()
     const [a, b] = [self, partner].map(birthMaterials)
     const expected = buildCompatibilityV24(
       { shichuDay: a.dayPillar, sukuyo: a.mansion },
       { shichuDay: b.dayPillar, sukuyo: b.mansion },
       pair.relationshipLabel,
     )
-    assert.deepEqual(cards, expected.cards)
     assert.deepEqual(cards.map((card: { id: string }) => card.id), Array.from({ length: 7 }, (_, i) => `compat-v24-${i + 1}`))
+    assert.deepEqual(cards.map((card: { title: string }) => card.title), expected.cards.map(card => card.title))
+    assert.deepEqual([compatibilityBasis.dayPillars.self, compatibilityBasis.dayPillars.partner], [a.dayPillar, b.dayPillar])
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i]
+      assert.ok(card.shortReading.length < 180)
+      assert.deepEqual(card.sections.map((s: { heading: string }) => s.heading), ['日柱から見る関わり方', '宿曜から見る距離感'])
+      assert.ok(card.sections.map((s: { body: string }) => s.body).join('').length < expected.cards[i].sections![0].body.length)
+    }
+    assert.ok(cards[6].readingNote.includes('双方が話し合いを望む'))
 
     const invalid = await send('/compatibility', { ...pair, partner: { ...partner, birthDate: '1994-02-30' } })
     assert.equal(invalid.status, 400)

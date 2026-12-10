@@ -5,6 +5,7 @@ import { coupleSnapshot, snapshotTimeline, validateMeetingYear } from '../lib/re
 import { partnerReadingFromBirthSnapshot } from '../lib/report/partnerReading.js'
 import { birthMaterials } from '../lib/report/coupleAllYears/timeline.js'
 import { buildCompatibilityV24 } from '../lib/report/compatibilityV24/cards.js'
+import { webCompatibilityCards } from '../lib/report/compatibilityV24/webReading.js'
 
 export const webGuestRouter = Router()
 webGuestRouter.use(rateLimit({
@@ -49,7 +50,7 @@ webGuestRouter.post('/compatibility', (req, res) => {
       { shichuDay: b.dayPillar, sukuyo: b.mansion },
       relationshipLabel,
     )
-    res.json({ cards })
+    res.json(webCompatibilityCards(cards))
   } catch {
     res.status(503).json({ error: '相性鑑定を読み込めませんでした。もう一度お試しください。' })
   }
