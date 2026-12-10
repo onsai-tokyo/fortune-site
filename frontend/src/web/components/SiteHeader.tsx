@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { IconChevron, IconClose, IconMenu } from './icons'
 
-export type NavKey = 'you' | 'couple' | 'compose' | 'books' | 'coupons' | 'none'
+export type NavKey = 'you' | 'compatibility' | 'couple' | 'compose' | 'books' | 'coupons' | 'none'
 
 const items: { key: NavKey; label: string; sub: string; to: string }[] = [
   { key: 'you', label: 'あなたについて', sub: '性格の章と、年ごとの流れ', to: '/you' },
-  { key: 'couple', label: '相性鑑定', sub: '相手との年表', to: '/couple' },
+  { key: 'compatibility', label: '相性鑑定', sub: 'ふたりの関わりを7章で読む', to: '/couple/compatibility' },
+  { key: 'couple', label: 'ふたりの年表', sub: '出会った年からの流れを読む', to: '/couple' },
 ]
 
 export function SiteHeader({ current }: { current: NavKey }) {

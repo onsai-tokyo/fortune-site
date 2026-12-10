@@ -8,10 +8,9 @@ import { Button, Chip } from '../components/ui'
 import { ApiError } from '../data/api'
 import { validBirthDate } from '../data/birthDate'
 import { prefectures, relationOptions } from '../data/mock'
-import type { Gender, Relation } from '../data/types'
+import type { BirthProfile, Gender, Partner, Relation } from '../data/types'
 import { useApp } from '../state/AppState'
 import { readingFocusPages, type CoupleFocus } from '../data/readingFocus.js'
-import type { Partner } from '../data/types'
 
 type BirthDetails = { time: string; place: string }
 type FormError = { message: string; target?: string }
@@ -51,7 +50,12 @@ function BirthFields({ id, title, date, setDate, gender, setGender, details, set
   </section>
 }
 
-export function CoupleBirthForm({ focus, onComplete }: { focus?: CoupleFocus; onComplete?: (partner: Partner, breakupYear?: number) => void } = {}) {
+export function CoupleBirthForm({ focus, onComplete, onReadCompatibility }: {
+  focus?: CoupleFocus
+  onComplete?: (partner: Partner, breakupYear?: number) => void
+  onReadCompatibility?: (self: BirthProfile, partner: Omit<Partner, 'id'>, signal: AbortSignal) => Promise<void>
+} = {}) {
+  const reading = onReadCompatibility ? '相性' : 'ふたりの年表'
   const { readStandaloneCouple } = useApp()
   const navigate = useNavigate()
   const [selfDate, setSelfDate] = useState('')
@@ -100,7 +104,7 @@ export function CoupleBirthForm({ focus, onComplete }: { focus?: CoupleFocus; on
     }
     const year = Number(meetingYear)
     const earliest = Math.max(Number(selfDate.slice(0, 4)), Number(partnerDate.slice(0, 4)))
-    if (!/^\d{4}$/.test(meetingYear) || year < earliest || year > new Date().getFullYear()) {
+    if (!onReadCompatibility && (!/^\d{4}$/.test(meetingYear) || year < earliest || year > new Date().getFullYear())) {
       setError({ message: '出会った年は、ふたりが生まれた年以降から今年までの西暦4桁で入力してください。', target: 'couple-meeting-year' })
       return
     }
@@ -113,11 +117,16 @@ export function CoupleBirthForm({ focus, onComplete }: { focus?: CoupleFocus; on
     const controller = new AbortController()
     request.current = controller
     try {
-      const partner = await readStandaloneCouple(
-        { nickname: '', birthDate: selfDate, birthTime: selfDetails.time || null, birthPlace: selfDetails.place, gender: selfGender },
-        { name: 'お相手', birthDate: partnerDate, birthTime: partnerDetails.time || null, birthPlace: partnerDetails.place, gender: partnerGender, relation, metYear: year },
-        undefined, controller.signal,
-      )
+      const self: BirthProfile = { nickname: '', birthDate: selfDate, birthTime: selfDetails.time || null, birthPlace: selfDetails.place, gender: selfGender }
+      const input: Omit<Partner, 'id'> = {
+        name: 'お相手', birthDate: partnerDate, birthTime: partnerDetails.time || null,
+        birthPlace: partnerDetails.place, gender: partnerGender, relation, metYear: onReadCompatibility ? null : year,
+      }
+      if (onReadCompatibility) {
+        await onReadCompatibility(self, input, controller.signal)
+        return
+      }
+      const partner = await readStandaloneCouple(self, input, undefined, controller.signal)
       if (controller.signal.aborted) return
       trackThreadsEvent('couple_reading_complete')
       if (onComplete) onComplete(partner, focus === 'fukuen' ? Number(breakupYear) : undefined)
@@ -127,7 +136,7 @@ export function CoupleBirthForm({ focus, onComplete }: { focus?: CoupleFocus; on
       if (cause instanceof ApiError && cause.status === 429) {
         setError({ message: '短時間に鑑定が続いています。入力内容はそのままで、少し待ってからもう一度お試しください。' })
       } else {
-        setError({ message: 'ふたりの年表を作成できませんでした。入力内容はそのままで、時間をおいてもう一度お試しください。' })
+        setError({ message: `${reading}を作成できませんでした。入力内容はそのままで、時間をおいてもう一度お試しください。` })
       }
     } finally {
       if (request.current === controller) {
@@ -150,15 +159,17 @@ export function CoupleBirthForm({ focus, onComplete }: { focus?: CoupleFocus; on
         </select>
       </label>
       <InputError error={error} target="couple-relation" />
-      <MeetingYearSelect id="couple-meeting-year" value={meetingYear} onChange={setMeetingYear} />
-      <InputError error={error} target="couple-meeting-year" />
+      {!onReadCompatibility && <>
+        <MeetingYearSelect id="couple-meeting-year" value={meetingYear} onChange={setMeetingYear} />
+        <InputError error={error} target="couple-meeting-year" />
+      </>}
       {focus === 'fukuen' && <><MeetingYearSelect id="couple-breakup-year" label="別れた年（必須）" value={breakupYear} onChange={setBreakupYear} /><InputError error={error} target="couple-breakup-year" /></>}
       {focus && <p className="m-0 text-xs leading-relaxed text-fl-muted">出会った年は年表の計算に使います。{focus === 'fukuen' && '別れた年は、先に読む年を選ぶために使い、出会いの年には置き換えません。'}相手の情報は計算と結果の表示にだけ利用し、この画面では保存しません。生年月日・性別・入力した年を、URLやアクセス解析へ送ることはありません。</p>}
       <p className="m-0 text-xs leading-relaxed text-fl-muted">
         <Link to="/terms" className="underline">利用規約</Link>と<Link to="/privacy" className="underline">プライバシーポリシー</Link>に同意のうえお進みください。15歳以上の方が利用できます。18歳未満の方は、保護者などの法定代理人の同意が必要です。
       </p>
       {error && !error.target && <p id="couple-form-error" ref={errorRef} tabIndex={-1} role="alert" className="m-0 text-sm text-fl-danger">{error.message}</p>}
-      <Button type="submit" disabled={busy}>{busy ? '年表を作成しています…' : focus ? readingFocusPages[focus].button : 'ふたりの年表を読む'}</Button>
+      <Button type="submit" disabled={busy}>{busy ? `${onReadCompatibility ? '相性' : '年表'}を作成しています…` : focus ? readingFocusPages[focus].button : `${reading}を読む`}</Button>
     </fieldset>
   </form>
 }
