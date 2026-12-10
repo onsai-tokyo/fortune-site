@@ -24,6 +24,7 @@ import { webBirthCalculation, personalReadingReady } from '../data/birthCalculat
 import { keepReadingVisible } from '../data/readingPresentation'
 import { snapshotForReading, matchingSnapshot, type ReadingSnapshot } from '../data/readingSnapshot'
 import { createCoupleCalculation } from './coupleCalculation'
+import { personalManualIdentity, type PersonalManualIdentity } from '../data/personalManualIdentity'
 
 function pendingBirthProfile(owner: string): BirthProfile | null {
   try {
@@ -52,6 +53,7 @@ interface AppState {
   readingsStatus: LoadState
   personaTitle: string
   selfSourceId?: string
+  manualIdentity?: PersonalManualIdentity
   coupleYears: Record<string, CoupleYear[]>
   coupleStatus: Record<string, LoadState>
   session: Session
@@ -260,7 +262,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const first = history.conversations?.find(c => activeReading.current?.owner === remoteAuth.current.owner && c.id === activeReading.current?.id)
       const [pastTiming, cards, futureTiming] = first?.id ? await Promise.all([
         apiFetch<{ cards: Array<Record<string, unknown>> }>('/api/reading/' + first.id + '/timing-history', { accessToken, signal }),
-        apiFetch<{ cards: Array<Record<string, unknown>> }>('/api/reading/' + first.id + '/cards', { accessToken, signal }),
+        apiFetch<{ cards: Array<Record<string, unknown>>; chartSections?: unknown }>('/api/reading/' + first.id + '/cards', { accessToken, signal }),
         apiFetch<{ cards: Array<Record<string, unknown>> }>('/api/reading/' + first.id + '/future-years', { accessToken, signal }).catch(() => ({ cards: [] })),
       ]) : [{ cards: [] }, { cards: [] }, { cards: [] }]
       const timing = { cards: [...new Map([...(pastTiming.cards ?? []), ...(futureTiming.cards ?? [])].map(c => [c.id, c])).values()].sort((a, b) => String(a.id).localeCompare(String(b.id))) }
@@ -275,6 +277,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const sourceId = typeof first?.id === 'string' ? first.id : undefined
       const remoteSavedIds = (saved.saves ?? []).map(item => item.save_key)
       const { years, chapters, personaTitle } = personalReadings(timing.cards ?? [], cards.cards ?? [], sourceId ?? '', images.nature.pampas)
+      const manualIdentity = personalManualIdentity(cards)
       const coupleResults = await Promise.all((partners.partners ?? []).map(async p => {
         const id = String(p.id)
         try {
@@ -295,7 +298,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         snapshotError: snapshotResult.error,
         books, bookRefreshError: null,
         bookSourcePartners: Object.fromEntries((history.conversations ?? []).filter(c => c.kind === 'compatibility' && typeof c.id === 'string' && typeof c.partner_profile_id === 'string').map(c => [String(c.id), String(c.partner_profile_id)])),
-        selfSourceId: sourceId, personaTitle, readingsStatus: sourceId && !personalReadingReady(years, chapters) ? 'error' : 'ready',
+        selfSourceId: sourceId, manualIdentity, personaTitle, readingsStatus: sourceId && !personalReadingReady(years, chapters) ? 'error' : 'ready',
         coupleYears: Object.fromEntries(coupleResults.map(p => [p.id, p.years])), coupleStatus: Object.fromEntries(coupleResults.map(p => [p.id, p.status])),
         partners: (partners.partners ?? []).map(p => ({ id: String(p.id), name: String(p.display_name ?? p.name ?? p.displayName ?? '相手'), relation: String(p.relationship_label ?? p.relationshipLabel ?? p.relation ?? 'その他') as Partner['relation'], birthDate: String(p.birthDate ?? p.birth_date ?? ''), birthTime: typeof p.birth_time === 'string' ? p.birth_time : typeof p.birthTime === 'string' ? p.birthTime : null, birthPlace: String(p.birthPlace ?? p.birthplace ?? ''), gender: p.gender === 'male' ? 'male' : 'female', metYear: coupleResults.find(c => c.id === String(p.id))?.meetingYear ?? null })),
         years, chapters,
@@ -304,7 +307,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     } catch {
       if (current()) setState(s => keepReadingVisible(s.readingsStatus, s.years, s.chapters)
         ? s
-        : ({ ...s, readingsStatus: 'error', personaTitle: '', years: [], chapters: [], coupleYears: {}, coupleStatus: Object.fromEntries(s.partners.map(p => [p.id, 'error'])) }))
+        : ({ ...s, readingsStatus: 'error', personaTitle: '', manualIdentity: undefined, years: [], chapters: [], coupleYears: {}, coupleStatus: Object.fromEntries(s.partners.map(p => [p.id, 'error'])) }))
       return false
     } finally {
       window.clearTimeout(timeout)
@@ -711,7 +714,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       refreshSequence.current++
       const owner=remoteAuth.current.owner
       if(owner)try { sessionStorage.removeItem(`fl-reading-operation:${owner}`) } catch { /* optional */ }
-      setState(s=>({...s,profile:null,selfSourceId:undefined,years:[],chapters:[],personaTitle:'',coupleYears:{},coupleStatus:{},readingsStatus:'ready',
+      setState(s=>({...s,profile:null,selfSourceId:undefined,manualIdentity:undefined,years:[],chapters:[],personaTitle:'',coupleYears:{},coupleStatus:{},readingsStatus:'ready',
         draft:{...s.draft,sourceId:undefined,sourceCardId:undefined,sourceTitle:'',sourceSub:'',sourceHref:'',question:''}}))
     },
     removeSnapshot: async id => {
@@ -812,6 +815,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           const requestReport = () => apiFetch<{
             cards: Parameters<typeof personalReadings>[1]
             timingCards: Parameters<typeof personalReadings>[0]
+            chartSections?: unknown
           }>('/api/guest/self', {
             method: 'POST',
             body: JSON.stringify(webBirthCalculation(profile)),
@@ -830,7 +834,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           if (!reading.chapters.length || remoteAuth.current.owner) throw new Error('読みものを確認できませんでした。')
           const partner = stateRef.current.partners[0]
           setState(s => ({
-            ...s, ...reading, profile, selfSourceId: sourceId, readingsStatus: 'ready', snapshots: readLocalBookshelf(),
+            ...s, ...reading, profile, selfSourceId: sourceId, manualIdentity: personalManualIdentity(report), readingsStatus: 'ready', snapshots: readLocalBookshelf(),
             ...(partner && { coupleYears: {}, coupleStatus: { [partner.id]: 'loading' as const } }),
           }))
           trackThreadsEvent('self_reading_complete')
@@ -850,7 +854,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         // The server is now the source of truth. Never hydrate a different
         // account, even if a sign-in/sign-out happened during the request.
         if (remoteAuth.current.token !== token) throw new Error('ログイン状態が変わりました。')
-        setState(s => ({ ...s, profile, showGuide: s.profile ? s.showGuide : true }))
+        setState(s => ({ ...s, profile, manualIdentity: undefined, showGuide: s.profile ? s.showGuide : true }))
         if (!await refreshRemote(token)) throw new Error('保存した読みものを読み込めませんでした。')
       } finally {
         profileSaveInProgress.current = false
