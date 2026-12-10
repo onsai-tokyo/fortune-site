@@ -5,12 +5,12 @@ import { SiteHeader } from '../components/SiteHeader'
 import { Button, Footer, Page } from '../components/ui'
 import { apiFetch } from '../data/api'
 import { webBirthCalculation } from '../data/birthCalculation'
-import { compatibilityChapters, type CompatibilityCard, type CompatibilityChapter } from '../data/compatibilityChapters'
+import { compatibilityChapters, type CompatibilityBasis, type CompatibilityChapter, type CompatibilityReport } from '../data/compatibilityChapters'
 import type { BirthProfile, Partner } from '../data/types'
 import { CoupleBirthForm } from './CoupleBirthForm'
 
 export function CompatibilityPage() {
-  const [result, setResult] = useState<{ chapters: CompatibilityChapter[]; relation: Partner['relation'] } | null>(null)
+  const [result, setResult] = useState<{ chapters: CompatibilityChapter[]; basis?: CompatibilityBasis; relation: Partner['relation'] } | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (result) title.current?.focus()
@@ -18,7 +18,7 @@ export function CompatibilityPage() {
   }, [result])
 
   async function readCompatibility(self: BirthProfile, partner: Omit<Partner, 'id'>, signal: AbortSignal) {
-    const response = await apiFetch<{ cards?: CompatibilityCard[] }>('/api/guest/compatibility', {
+    const response = await apiFetch<CompatibilityReport>('/api/guest/compatibility', {
       method: 'POST',
       signal,
       body: JSON.stringify({
@@ -30,7 +30,7 @@ export function CompatibilityPage() {
     if (signal.aborted) return
     const chapters = compatibilityChapters(response.cards ?? [])
     if (chapters.length !== 7) throw new Error('相性の7章を読み込めませんでした。')
-    setResult({ chapters, relation: partner.relation })
+    setResult({ chapters, basis: response.compatibilityBasis, relation: partner.relation })
   }
 
   return <Page>
@@ -43,7 +43,7 @@ export function CompatibilityPage() {
     </section>
     {result
       ? <section className="space-y-5 px-6 py-4">
-          <CompatibilityChapters chapters={result.chapters} />
+          <CompatibilityChapters chapters={result.chapters} basis={result.basis} />
           <Button variant="secondary" onClick={() => setResult(null)}>別の相手との相性を読む</Button>
         </section>
       : <CoupleBirthForm onReadCompatibility={readCompatibility} />}
