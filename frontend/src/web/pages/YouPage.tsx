@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, type MouseEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { SiteHeader } from '../components/SiteHeader'
 import { Button, CoconalaBanner, Card, Eyebrow, Footer, LinkButton, NatureImage, Page, SectionHeading } from '../components/ui'
@@ -13,6 +13,8 @@ import { recordGuideReadingResult } from '../data/guideReadingMeasurement.js'
 import { readingFocusPages } from '../data/readingFocus.js'
 import type { BirthProfile, Chapter, YearReading } from '../data/types'
 
+const PersonalManual = lazy(() => import('../components/PersonalManual'))
+
 export type PersonalFocusReading = { profile: BirthProfile; years: YearReading[]; chapters: Chapter[]; personaTitle: string }
 
 function formatBirth(date: string) {
@@ -24,6 +26,7 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
   const app = useApp()
   const { profile, partners, years, chapters, personaTitle, readingsStatus, reloadReadings } = reading ? { ...app, ...reading, partners: [], readingsStatus: 'ready' as const } : app
   const focused = Boolean(reading)
+  const manual = focused ? undefined : app.manualIdentity
   const yearHref = (year: number) => focused ? `/uranai/konki#year-${year}` : `/you/years/${year}`
   const openYear = (event: MouseEvent, year: number) => { if (focused && onSelectYear) { event.preventDefault(); onSelectYear(year) } }
   const { state } = useLocation()
@@ -45,8 +48,8 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
       <SiteHeader current="you" />
 
       <section className="fl-page-title flex flex-col gap-2.5 px-5 pb-2 pt-7">
-        <Eyebrow>あなたの読みもの</Eyebrow>
-        <h1 className="m-0 text-[24px] font-medium leading-[1.55]">{focused ? readingFocusPages.konki.resultHeading : personaTitle || 'あなたの読みもの'}</h1>
+        {!manual && <Eyebrow>あなたの読みもの</Eyebrow>}
+        <h1 className="m-0 text-[24px] font-medium leading-[1.55]">{focused ? readingFocusPages.konki.resultHeading : manual ? 'あなたの読みもの' : personaTitle || 'あなたの読みもの'}</h1>
         {profile && <p className="fl-profile-meta m-0 text-sm text-fl-body">{formatBirth(profile.birthDate)}{profile.birthTime ? `・${profile.birthTime}・${profile.birthPlace}` : ''}</p>}
         <p className="m-0 text-sm leading-[1.85] text-fl-body">{focused ? '候補は計算上の目印です。結婚の可否や期限を決めず、各年の根拠と現実の状況を合わせて確認してください。' : '生年月日から、あなたの性格と一年ずつの流れを読み解きます。'}</p>
       </section>
@@ -56,14 +59,20 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
           <h2 id="contents-title">目次</h2>
           <span>{profile?.nickname ? `${profile.nickname}さんの読みもの` : 'あなたの読みもの'}</span>
         </div>
-        <a href="#personality-chapters"><span>01</span><strong>性格の章</strong><small>{chapterList.length}の視点</small><IconChevron size={14} /></a>
+        <a href="#personality-chapters"><span>01</span><strong>{manual ? 'わたしの とりせつ' : '性格の章'}</strong><small>{manual ? '性格の8章' : `${chapterList.length}の視点`}</small><IconChevron size={14} /></a>
         <a href="#personal-years"><span>02</span><strong>年ごとの流れ</strong><small>{hasYears ? `${yearList[0].year} — ${yearList[yearList.length - 1].year}` : '対象年なし'}</small><IconChevron size={14} /></a>
         {partner && <Link to={`/couple/${partner.id}?view=about`}><span>03</span><strong>相手について</strong><small>{partner.name}</small><IconChevron size={14} /></Link>}
         <Link to={partner ? `/couple/${partner.id}` : '/couple'}><span>{partner ? '04' : '03'}</span><strong>ふたりの年表</strong><small>{partner ? partner.name : '相手を登録する'}</small><IconChevron size={14} /></Link>
       </nav>}
 
       {!focused && <section id="personality-chapters" className="fl-chapters flex flex-col px-5 pb-2 pt-6">
-        <SectionHeading detail={`${chapterList.length}の視点`}>性格の章</SectionHeading>
+        {manual && <>
+          <SectionHeading>わたしの とりせつ</SectionHeading>
+          <Suspense fallback={<p role="status" className="pb-4 text-sm text-fl-body">とりせつを読み込んでいます…</p>}>
+            <PersonalManual key={manual.mansion + manual.dayPillar} {...manual} />
+          </Suspense>
+        </>}
+        {chapterList.length > 0 && <SectionHeading detail={`${chapterList.length}の視点`}>{manual ? '性格の詳しい鑑定' : '性格の章'}</SectionHeading>}
         {chapterList.map((ch, index) => (
           <Link key={ch.id} to={`/you/chapters/${ch.id}`} className="fl-chapter-row group flex items-center gap-4 border-b border-fl-line py-5">
             <span aria-hidden="true" className="fl-chapter-number self-start pt-1 text-lg text-fl-moss">{String(index + 1).padStart(2, '0')}</span>
