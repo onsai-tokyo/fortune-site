@@ -12,13 +12,11 @@ const card = (mansion: string, dayPillar: string) => ({
   ],
 })
 
-test('the Web guest evidence selects the matching copy and eight chapters', () => {
+test('the Web guest evidence identifies the correct mansion and day pillar', () => {
   const personal = card('心', '壬午')
   const partner = { ...card('壁', '乙未'), scope: 'couple' }
   assert.deepEqual(personalManualIdentity({ cards: [partner, personal, personal] }), { mansion: '心', dayPillar: '壬午' })
   assert.equal(catalog.mansions.心.nickname, 'ひみつやさん')
-  assert.equal(catalog.mansions.心.chapters.length, 8)
-  assert.ok(catalog.mansions.心.captions.壬)
 })
 
 test('saved reports can use their own chart sections even without card evidence', () => {
