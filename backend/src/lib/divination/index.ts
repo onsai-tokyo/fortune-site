@@ -8,12 +8,14 @@ import { confirmedSolarTermPillars, solarTermCursor, solarYearPeriod } from './c
 import { BRANCHES, CONTROLS, GENERATES, HIDDEN_STEMS, STEMS, STEM_ELEMENTS, annualContextNotes, baziStrength, branchRelations, branchesCombine, calcTenGod, dayVoidBranches, spouseGodsFor } from './bazi.js'
 import { baziRelationshipEvidence, baziRelationshipMonths, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, RELATIONSHIP_REVIEW_EVENT, RELATIONSHIP_REVIEW_THEME, type RelationshipEvidence } from './relationshipEvidence.js'
 import { monthlyMarriageBasis } from './monthlyMarriage.js'
+import { marriageTimingContext } from './marriageTiming.js'
 import { calcZiwei } from '../ziwei.js'
 import { ziweiBirthChartReader, type ZiweiYearComparison } from '../ziwei.js'
 import { birthClockAlternatives, compareBirthClocks, type BirthClockAlternatives } from '../birthClocks.js'
 import { clockComparisonBasis, listedRelationshipMilestone, marriageCandidateForClocks, ziweiRelationshipBasis, type MarriageCandidate } from './conventionTiming.js'
 import { requireReadingAuth } from '../../middleware/auth.js'
 import { calcAge } from '../age.js'
+import { japanDateParts } from '../japanDate.js'
 import { getSukuyo } from './sukuyo.js'
 export { getSukuyo, SUKUYO_ORDER } from './sukuyo.js'
 export { calcTenGod } from './bazi.js'
@@ -344,10 +346,10 @@ export function calcTimingCycles(year: number, month: number, day: number, hour:
         ageRange: `${annualYear - year - 1}〜${annualYear - year}歳`,
         kanshi: pillar.kanshi, tenGod, score, relationshipSignals, relationshipEvents: relationshipEventLabels(evidence),
         relationshipEvidence: evidence, relationshipBasis: [
-          ...relationshipBasisLines(evidence),
+          ...relationshipBasisLines(evidence, false),
           ...clockComparisonBasis(clocks, pillar.kanshi),
-          ...ziweiRelationshipBasis(clocks, placement),
-          ...(marriageCandidate.westernBasis ?? []),
+          ...ziweiRelationshipBasis(clocks, placement, false),
+          ...(marriageCandidate.westernYearBasis ?? []),
           ...(marriageCandidate.monthlyMatches?.map(monthlyMarriageBasis) ?? []),
         ], yearContext, formalization, marriageCandidate, ...(placement ? { ziwei: placement } : {}),
         sanmeiSignals, themes: timingThemes(tenGod, relation), monthly,
@@ -497,7 +499,9 @@ export function calcShichuResult(
 
 calcRouter.post('/shichu', (req, res) => {
   try {
-    const { birthDate, birthTime, birthplace, gender, readingFocus } = req.body as { birthDate?: string; birthTime?: string; birthplace?: string; gender?: string; readingFocus?: string }
+    const { birthDate, birthTime, birthplace, gender, readingFocus, marriageContext } = req.body as {
+      birthDate?: string; birthTime?: string; birthplace?: string; gender?: string; readingFocus?: string; marriageContext?: unknown
+    }
     if (!birthDate) {
       res.status(400).json({ error: '生年月日は必須です' })
       return
@@ -525,7 +529,8 @@ calcRouter.post('/shichu', (req, res) => {
       res.status(400).json({ error: '出生時刻の形式が正しくありません' })
       return
     }
-    const referenceYear = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(new Date()))
+    const now = new Date()
+    const referenceYear = japanDateParts(now).year
     if (readingFocus === 'konki' && (year < 1900 || year > referenceYear)) {
       res.status(400).json({ error: '生年月日を確認してください' })
       return
@@ -534,9 +539,21 @@ calcRouter.post('/shichu', (req, res) => {
       res.status(400).json({ error: '無料の鑑定は15歳以上の方が利用できます' })
       return
     }
+    const context = readingFocus === 'konki' ? marriageTimingContext(marriageContext, date.getTime(), now) : undefined
+    if (context === null) {
+      res.status(400).json({ error: '結婚に合意した日、または入籍の年を確認してください' })
+      return
+    }
+    const marriageTiming = context && { ...context, referenceYear }
+    if (marriageTiming) res.setHeader('Cache-Control', 'no-store')
+    if (marriageTiming?.status === 'scheduled' || marriageTiming?.status === 'married') {
+      res.json({ marriageTiming })
+      return
+    }
     const window = readingFocus === 'konki' ? { from: referenceYear, to: referenceYear + 9 } : undefined
-    res.json(calcShichuResult(year, month, day, birthHour, birthMinute, gender as 'male' | 'female' | undefined, window,
-      typeof birthplace === 'string' ? birthplace : undefined))
+    const result = calcShichuResult(year, month, day, birthHour, birthMinute, gender as 'male' | 'female' | undefined, window,
+      typeof birthplace === 'string' ? birthplace : undefined)
+    res.json(marriageTiming ? { ...result, marriageTiming } : result)
   } catch (err) {
     console.error('Shichu calc error:', err)
     res.status(500).json({ error: '四柱推命の計算に失敗しました' })

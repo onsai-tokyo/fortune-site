@@ -747,13 +747,20 @@ test('the quest and year cards share progress evidence and use independent marri
   assert.equal(byYear(2027).marriageTimingKind, 'formalization')
   const monthly = byYear(2027).sections!.find(section => section.heading === '二人の暮らしを考える時期')!
   assert.equal(monthly.body, entries.get(2027)!.marriageCandidate.condition)
-  assert.match(monthly.body, /交際が進んでいる場合.*2027年4月10日/)
+  assert.match(monthly.body, /交際が進んでいる場合.*土星が住まい・家庭の軸を通る時期/)
+  assert.doesNotMatch(monthly.body + monthly.evidence.map(item => item.detail).join(''), /\d+月|\d+日/)
   assert.ok(monthly.evidence.some(item => item.relationship?.every(hit => hit.period.calendar === 'solar-month')))
   assert.ok(byYear(2027).tags.includes('#婚期の候補（条件付き）'))
   const [married] = timelineV3Cards({ ...TIMELINE_V3_SAMPLES.nagoya_1995_female, relationshipStatus: 'married' }, 2027, 2027, 2026, 'simple')
   assert.ok(married.tags.includes('#関係・暮らしの節目'))
   assert.ok(married.tags.every(tag => !tag.includes('婚期')))
   assert.match(married.sections!.find(section => section.heading === monthly.heading)!.body, /住む場所や家事の分担/)
+  const recorded = timelineV3Cards({
+    birthDate: '1995-03-16', birthTime: '00:52', birthplace: '名古屋市', gender: 'female',
+    lifeEvents: [{ year: 2026, kind: 'marriage' }],
+  }, 2032, 2032, 2026, 'simple')[0]
+  assert.equal(recorded.marriageTimingKind, undefined)
+  assert.ok(recorded.tags.every(tag => !tag.includes('婚期')))
   assert.equal(byYear(2029).marriageTimingKind, 'formalization')
   assert.equal(byYear(2032).marriageTimingKind, 'reassessment')
   assert.equal(byYear(2033).marriageTimingKind, 'reassessment')

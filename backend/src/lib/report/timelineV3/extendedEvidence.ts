@@ -31,8 +31,13 @@ export function extendedYearEvidence(ctx: TimelineContext, signals: YearSignals,
   const transits = showWestern ? western() : []
   const focus = showWestern ? westernYearFocus(signals.year, transits, signals, marriage)
     ?? (signals.age < 18 ? childhoodChapterFocus(signals) : undefined) : undefined
+  const marriageContacts = marriage.monthlyMatches?.flatMap(match => match.contacts) ?? []
   for (const transit of new Set([...prominentWesternTransits(transits, signals.year), ...(focus?.transits ?? [])])) {
-    evidence.push({ family: 'western-transit', system: '西洋占星術', detail: westernTransitBasis(transit), westernTransit: transit })
+    const marriageContact = transit.kind === 'aspect' && transit.angle === 0 && marriageContacts.find(contact =>
+      contact.planet === transit.planet && contact.axis === transit.target && transit.exact.some(hit => hit.at === contact.at))
+    const detail = marriageContact ? `西洋占星術　${marriageContact.planet}が出生図の${marriageContact.axis}に重なります。`
+      : westernTransitBasis(transit)
+    evidence.push({ family: 'western-transit', system: '西洋占星術', detail, westernTransit: transit })
   }
   const marriageEvidence: ReportCardEvidence[] = marriage.monthlyMatches?.map(match => ({
     family: 'marriage-monthly-overlap', system: '四柱推命・西洋占星術', detail: monthlyMarriageBasis(match), relationship: match.relationship,

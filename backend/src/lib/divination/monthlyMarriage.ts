@@ -1,4 +1,3 @@
-import { dateInJapan } from './calendar.js'
 import { baziRelationshipMonths, relationshipBasisLines, type RelationshipEvidence } from './relationshipEvidence.js'
 import type { WesternTransit } from '../westernTransits.js'
 
@@ -37,18 +36,17 @@ export function monthlyMarriageMatches(
 }
 
 export function monthlyMarriageBasis(match: MonthlyMarriageMatch) {
-  const transits = match.contacts.map(({ at, planet, axis }) => `${dateInJapan(Date.parse(at))}に${planet}が出生図の${axisName[axis]}（${axis}）と重なります。`)
-  return [...relationshipBasisLines(match.relationship), `西洋占星術　${transits.join('')}`].join('\n')
+  const transits = [...new Set(match.contacts.map(({ planet, axis }) => `${planet}が出生図の${axisName[axis]}（${axis}）に重なります。`))]
+  return [...relationshipBasisLines(match.relationship, false), `西洋占星術　${transits.join('')}`].join('\n')
 }
 
 export function monthlyMarriageText(matches: readonly MonthlyMarriageMatch[], situation?: 'past' | 'married') {
   const contacts = matches.flatMap(match => match.contacts)
-  const dates = [...new Set(contacts.map(({ at }) => dateInJapan(Date.parse(at))))]
-  const alignments = [...new Set(contacts.map(({ planet, axis }) => `${planet}が${axisName[axis]}に`))]
+  const alignments = [...new Set(contacts.map(({ planet, axis }) => `${planet}が${axisName[axis]}を通る`))]
   const theme = situation === 'married'
-    ? '住む場所や家事の分担など、これからの暮らし方を話し合う時期です。'
+    ? '住む場所や家事の分担など、これからの暮らし方を話し合う年です。'
     : situation === 'past'
-      ? '当時交際が進んでいた場合、同居や婚約、入籍の時期を話し合う候補だったと読みます。'
-      : '交際が進んでいる場合、同居や婚約、入籍の時期を具体的に話し合う候補です。'
-  return `${theme}四柱推命でパートナーを表す星が巡る月に、西洋占星術では${alignments.join('、')}重なります。目安は${dates.join('、')}ごろです。`
+      ? '当時交際が進んでいれば、同居や婚約、入籍について話し合いやすかった年と読みます。'
+      : '交際が進んでいる場合、同居や婚約、入籍について具体的に話し合う候補年です。'
+  return `${theme}四柱推命でパートナーを表す星が巡る時期と、西洋占星術で${alignments.join('、')}時期が重なります。`
 }

@@ -103,15 +103,15 @@ function basisLabel(item: RelationshipEvidence) {
   return item.label.replace('地支に', `蔵干${hidden}に`)
 }
 
-function basisLine(group: RelationshipEvidence[]) {
+function basisLine(group: RelationshipEvidence[], includePeriod = true) {
   const first = group[0]
   const readings = group.map(item => `${PURPOSES[item.purpose]}「${basisLabel(item)}」`).join('、')
   const refs = [...new Set(group.flatMap(item => item.natal))]
-  return `${first.system}　${first.origin.label}から${readings}（${refs.join('・')}／${first.period.label}）`
+  return `${first.system}　${first.origin.label}から${readings}（${refs.join('・')}${includePeriod ? `／${first.period.label}` : ''}）`
 }
 
-export function relationshipBasisLines(evidence: readonly RelationshipEvidence[]) {
-  return relationshipGroups(evidence).map(basisLine)
+export function relationshipBasisLines(evidence: readonly RelationshipEvidence[], includePeriod = true) {
+  return relationshipGroups(evidence).map(group => basisLine(group, includePeriod))
 }
 
 export function relationshipCardEvidence(evidence: readonly RelationshipEvidence[], who?: string): ReportCardEvidence[] {

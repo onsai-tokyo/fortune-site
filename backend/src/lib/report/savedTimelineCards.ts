@@ -6,7 +6,7 @@ import type { AnnualInputFields } from './annual3600/inputPolicy.js'
 
 // Saved reports predate editorial releases. Refresh the year cards on read from
 // that report's own birth snapshot; never rewrite stored reports or borrow a profile.
-export const SAVED_TIMELINE_REVISION = 'saved-timeline-tags-1'
+export const SAVED_TIMELINE_REVISION = 'saved-timeline-marriage-years-2'
 export function refreshSavedTimelineCards(cards: ReportCard[], snapshot: unknown, scope: string, context: Partial<TimelineV3Input> = {}): ReportCard[] {
   if (scope === 'self' && process.env.ANNUAL_READING_ENGINE?.trim() === 'timeline3' && snapshot && typeof snapshot === 'object') return refreshSavedTimelineV3Cards(cards,snapshot as Record<string,unknown>,japanDateParts().year,context.lifeEvents,context.partnerSince,context.partnerKind,context.partnerBirth)
   if (scope !== 'self' || process.env.ANNUAL_READING_ENGINE?.trim() !== 'catalog3600' || !snapshot || typeof snapshot !== 'object') return cards

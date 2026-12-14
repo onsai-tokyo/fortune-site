@@ -1,6 +1,9 @@
 import { buildStructuredReport, StructuredReport } from './reportCards.js'
 import { recordConsensusMetric } from './report/metrics.js'
 import { NAYIN_ALIAS, normalizeSukuyo } from './report/keywordSignalMappings.js'
+import { monthlyMarriageText } from './divination/monthlyMarriage.js'
+import { japanDateParts } from './japanDate.js'
+import { relationshipPeriod } from './report/timelineV3/eventKinds.js'
 
 export interface ReportInput {
   relationshipStatus?: import('./report/timelineV3/index.js').RelationshipStatus
@@ -424,15 +427,23 @@ export function buildDeterministicReport(input: ReportInput): string {
   const age = input.age
   const currentPhase = age === undefined ? middleStar : age < 30 ? earlyStar : age < 60 ? middleStar : lateStar
   const currentPhaseLabel = age === undefined ? '現在' : `${age}歳現在（人生段階は30年ごとの目安）`
-  const currentYear = new Date().getFullYear()
+  const currentYear = japanDateParts().year
   const decadeDetail = input.timing?.decades.map(period =>
     `**${period.startYear}〜${period.endYear}年（約${period.startAge}〜${period.endAge}歳）${period.kanshi}・${period.tenGod}：** ${period.themes.join('、')}`
   ).join('\n') ?? '出生データから大運を算出できませんでした。'
-  const marriageDetail = input.timing?.marriageCandidates.map(item => {
-    const reading = item.marriageCandidate?.monthlyMatches ? item.marriageCandidate.condition
-      : `${item.relationshipSignals.join('、')}。${item.themes.join('、')}が重なる候補年です。`
+  const recordedRelationship = relationshipPeriod(input.lifeEvents ?? [], currentYear + 1)
+  const recordedMarriage = recordedRelationship?.kind === 'married' ? recordedRelationship.since : undefined
+  const isMarried = input.relationshipStatus === 'married' || input.partnerKind === 'married'
+    || (!input.relationshipStatus && !input.partnerKind && recordedMarriage !== undefined)
+  const marriageCandidates = input.timing?.marriageCandidates.map(item => {
+    const candidate = item.marriageCandidate
+    const reading = candidate?.monthlyMatches ? monthlyMarriageText(candidate.monthlyMatches)
+      : candidate?.condition ?? `${item.relationshipSignals.join('、')}。${item.themes.join('、')}が重なる候補年です。`
     return `**${item.year}年（${item.ageRange}）${item.kanshi}：** ${reading}`
-  }).join('\n') || '単独で強く重なる候補年はありません。大運の切り替わりと実際の出会い・関係性を合わせて判断してください。'
+  }).join('\n') || '表示できる参考年はありませんでした。'
+  const marriageDetail = isMarried
+    ? `【入籍の記録】\n${recordedMarriage === undefined ? '入籍済み' : `${recordedMarriage}年に入籍`}`
+    : `【占術から見た結婚の参考年】\n${marriageCandidates}\n配偶者星や日支に巡る干支を確認します。出生時刻と出生地が分かる場合は、紫微斗数の夫妻宮や、月運と西洋占星術の動きの重なりも見ます。交際が進んでいる場合、同居や婚約、入籍の話を具体化する目安です。`
   const nearbyAnnual = input.timing?.annual.filter(item => item.year >= currentYear - 3 && item.year <= currentYear + 8) ?? []
   const annualDetail = nearbyAnnual.map(item => {
     const relationship = item.relationshipSignals.length ? ` 恋愛・結婚面では${item.relationshipSignals.join('、')}。` : ''
@@ -1257,9 +1268,7 @@ ${planetLine(vedic.planets, 'インド／サイデリアル')}
 起運日は${input.timing?.startDate ?? '算出なし'}、運行は${input.timing?.direction ?? '算出なし'}です。大運は出来事そのものではなく、その10年間で使いやすくなる役割やテーマを表します。
 ${decadeDetail}
 
-【婚期の候補 — 縁が動きやすい時期】
 ${marriageDetail}
-**婚期は確定日ではなく、出会い・交際の進展・同居・婚約・結婚、または関係の見直しが起こりやすい候補です。** 配偶者星、日支との六合・冲、桃花、五行の補完が複数重なる年を抽出しています。特に「冲」は変化を示すため、結婚だけでなく別離や生活環境の変更として現れる場合もあります。
 
 【年運 — 過去3年とこれから8年】
 ${annualDetail}

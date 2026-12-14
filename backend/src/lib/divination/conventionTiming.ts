@@ -14,6 +14,7 @@ export type MarriageCandidate = {
   period?: { start: string; endExclusive: string }
   westernEpisode?: { start: string; end: string }
   westernBasis?: string[]
+  westernYearBasis?: string[]
   monthlyMatches?: MonthlyMarriageMatch[]
 }
 
@@ -130,11 +131,13 @@ function annualMarriageCandidate(
       + '同居や約束を含め、関係と暮らしの条件を決め直す節目です。',
     westernEpisode: { start: episode[0].at, end: episode.at(-1)!.at },
     westernBasis: hits.map(westernTransitBasis),
+    westernYearBasis: [...new Set(hits.map(({ planet }) => `西洋占星術　${planet}が出生図のパートナーシップの軸（DSC）に重なります。`))],
   }
 }
 
 export function ziweiRelationshipBasis(
   clocks: BirthClockAlternatives | null | undefined, comparison: ZiweiYearComparison | undefined,
+  includePeriod = true,
 ) {
   if (!clocks || !comparison) return []
   const options = [
@@ -150,8 +153,8 @@ export function ziweiRelationshipBasis(
     if (placement.spouseOverlap) change.push(`流年夫妻宮が本命夫妻宮${placement.natalSpousePalace?.branch}と重なる`)
     else if (placement.annualSpousePalace) change.push(`流年夫妻宮は本命の${placement.annualSpousePalace.name}宮${placement.annualSpousePalace.branch}`)
     const life = placement.lifePalace ? `流年命宮は本命の${placement.lifePalace.name}宮${placement.lifePalace.branch}` : ''
-    const during = `旧暦年 ${placement.period.start}〜${placement.period.endExclusive}の前日`
+    const during = includePeriod ? `（旧暦年 ${placement.period.start}〜${placement.period.endExclusive}の前日）` : ''
     const label = comparison.apparent === comparison.standard ? '日本標準時・真太陽時共通' : clockLabel(mode)
-    return `紫微斗数　${label}（${hour}）。${change.join('、')}。${life}（${during}）`
+    return `紫微斗数　${label}（${hour}）。${change.join('、')}。${life}${during}`
   })
 }

@@ -22,6 +22,7 @@ import { TIMELINE_V3_VERSION } from './version.js'
 import { personalLines, personalParts } from './personal.js'
 import { lifeLines, eventTimeline } from './lifeline.js'
 import { workContextFor } from './workContext.js'
+import { relationshipPeriod } from './eventKinds.js'
 
 type Parts = typeof import('./data/parts.json')
 let PARTS: any
@@ -100,14 +101,17 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
   const extended = includeExtendedEvidence ? extendedYearEvidence(ctx, s, true) : undefined
   const focus = extended?.focus
   const marriage = extended?.marriage
-  const marriageCondition = marriage?.state === 'conditional' && !marriage.monthlyMatches ? marriage.condition : undefined
-  if (extended) d.marriage = d.marriageEligible && marriage?.state === 'candidate' && marriage.kind === 'formalization'
+  const status = ctx.input.relationshipStatus ?? 'unknown'
+  const past = year < nowYear
+  const recordedMarriage = status === 'unknown' && !ctx.input.partnerKind
+    && relationshipPeriod(ctx.input.lifeEvents ?? [], nowYear + 1)?.kind === 'married'
+  const married = !past && (status === 'married' || ctx.input.partnerKind === 'married' || recordedMarriage)
+  const marriageKind = married && marriage?.kind === 'formalization' ? undefined : marriage?.kind
+  const marriageCondition = marriageKind && marriage?.state === 'conditional' && !marriage.monthlyMatches ? marriage.condition : undefined
+  if (extended) d.marriage = d.marriageEligible && marriage?.state === 'candidate' && marriageKind === 'formalization'
   const g = P.tenGods[s.tenGod]
   const i = pick3(year), j = tail3(year)
   const youth = d.ageBand !== 'adult' && (d.theme === 'relationship' || d.theme === 'trust')
-  const status = ctx.input.relationshipStatus ?? 'unknown'
-  const past = year < nowYear
-  const married = !past && (status === 'married' || ctx.input.partnerKind === 'married')
   const monthlyMarriage = marriage?.monthlyMatches
     ? monthlyMarriageText(marriage.monthlyMatches, married ? 'married' : past ? 'past' : undefined) : undefined
   const ck = careerKey(ctx, year, past)
@@ -360,7 +364,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
     id: `turning-year-${year}`, kind: 'timing', scope: 'self', tab: 'timing',
     title, summary: lead,
     ...(marriageCondition && { marriageCondition }),
-    ...(marriage?.kind && !(monthlyMarriage && married) && { marriageTimingKind: marriage.kind }),
+    ...(marriageKind && { marriageTimingKind: marriageKind }),
     tags: ['時期', ...new Set(tags.map(t => t.label))], timelineTags: tags,
     period: { label: `${year}年（立春から翌年の立春まで）` },
     sections,

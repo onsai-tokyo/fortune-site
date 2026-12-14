@@ -446,7 +446,10 @@ test('夫妻宮の重なりと化禄の実際の宮で出生時刻方式別の�
   const y2027 = timing.annual.find(item => item.year === 2027)!
   assert.equal(y2027.formalization, false)
   assert.equal(y2027.marriageCandidate.state, 'conditional')
-  assert.match(y2027.marriageCandidate.condition!, /2027年4月10日/)
+  assert.match(y2027.marriageCandidate.condition!, /候補年.*パートナーを表す星/)
+  assert.doesNotMatch(y2027.marriageCandidate.condition!, /\d+月|\d+日/)
+  assert.ok(y2027.marriageCandidate.monthlyMatches?.some(match => match.contacts.some(contact =>
+    contact.planet === '土星' && contact.axis === 'IC' && contact.at.startsWith('2027-04-10'))))
   assert.match(y2027.relationshipBasis.join('\n'), /西洋占星術.*土星.*IC/)
   const y2029 = timing.annual.find(item => item.year === 2029)!
   assert.deepEqual(y2029.marriageCandidate.conventions, ['jst'])
@@ -481,7 +484,8 @@ test('月運の婚期候補は該当する節月内の正確な対人・家庭�
   assert.equal(candidate.state, 'conditional')
   assert.equal(candidate.kind, 'formalization')
   assert.deepEqual(candidate.monthlyMatches?.map(match => match.contacts), [[{ at: start, planet: '土星', axis: 'DSC' }]])
-  assert.match(candidate.condition!, /2027年1月5日/)
+  assert.match(candidate.condition!, /土星がパートナーシップの軸/)
+  assert.doesNotMatch(candidate.condition!, /\d+月|\d+日/)
   assert.deepEqual(marriageCandidateForClocks(false, [], options), { state: 'none' })
   assert.deepEqual(marriageCandidateForClocks(false, evidence, { ...options, withheld: true }), { state: 'withheld' })
   assert.deepEqual(marriageCandidateForClocks(true, evidence, options), { state: 'candidate', kind: 'formalization' })
