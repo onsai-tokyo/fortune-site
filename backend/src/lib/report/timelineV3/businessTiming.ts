@@ -6,9 +6,9 @@ import type { YearSignals } from './signals.js'
 
 type WorkPhase = 'trial' | 'publish' | 'review'
 const ACTION = {
-  trial: '試作。要望を聞き、一つの提供物を試して価格を考える目安。有料で試すなら使う時間・費用・終了条件を先に決める。',
-  publish: '公表。提供する内容と引き受ける役割を決め、試した形を外に出す目安。',
-  review: '再検討。続ける範囲と役割分担を点検し、専業にするなら継続収益と生活費を確かめる目安。',
+  trial: '試作を進める目安です。使う人の要望を聞き、届ける内容を一つに絞って価格を考えます。有料で試す場合は、使う時間と費用、いつ試作を終えるかを先に決めておきます。',
+  publish: '試して手応えのあったサービスを公表する目安です。何を提供し、どこまで引き受けるかを決めてから外に出します。',
+  review: '続け方を再検討する目安です。引き受ける範囲と分担を見直し、専業を考える場合は、継続して入る売上と生活費を照らし合わせます。',
 } as const
 const OFFICE = new Set(['正官', '偏官'])
 
@@ -34,7 +34,7 @@ export function businessTiming(natal: NatalPillars, annual: YearSignals, western
     const start = Date.parse(publicEpisode.exact[0].at), last = Date.parse(publicEpisode.exact.at(-1)!.at)
     return {
       phase: 'publish' as const,
-      action: publicEpisode.angle === 120 ? '公表。育ててきた作品や教える活動を外へ届け、協力者との役割や費用を確かめる目安。' : ACTION.publish,
+      action: publicEpisode.angle === 120 ? '育ててきた作品や教える活動を公表する目安です。協力する人がいる場合は、役割と費用の分担を先に確かめます。' : ACTION.publish,
       basis: [westernTransitBasis(publicEpisode),
         ...(publicEpisode.angle === 120 && growth ? [westernTransitBasis(growth)] : []),
         ...(change ? [`${dateInJapan(change.start)}に大運${change.pillar}へ切り替わる`] : [])],

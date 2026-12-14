@@ -79,7 +79,7 @@ export function reportContractViolations(report: StructuredReport, input?: Repor
       if (seen.has(key)) violations.push({ code: 'SEMANTIC_DUPLICATE', path: `${card.id}.sections[${index}]`, message: 'duplicate section body' })
       seen.add(key)
     }
-    const expected = timelineV3 ? (card.timelineV3Calculation?.style === 'simple' ? [2,2] : [4,12]) : annual3600 ? [4,4] : personalityLayout ? [1, 1] : card.kind === 'essence' ? [input && !input.birthTime ? 2 : 3, 6] : card.kind === 'timing' ? [1, 2] : null
+    const expected = timelineV3 ? (card.timelineV3Calculation?.style === 'simple' ? [2,4] : [4,16]) : annual3600 ? [4,4] : personalityLayout ? [1, 1] : card.kind === 'essence' ? [input && !input.birthTime ? 2 : 3, 6] : card.kind === 'timing' ? [1, 2] : null
     if (expected && (sections.length < expected[0] || sections.length > expected[1])) violations.push({ code: 'SECTION_LENGTH', path: card.id, message: `section count ${sections.length}` })
     if (!input?.birthTime && /第.+回目/u.test(body)) violations.push({ code: 'BIRTH_TIME_OVERREACH', path: card.id, message: 'ordinal strong claim without birth time' })
   }

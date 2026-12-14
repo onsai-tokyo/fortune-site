@@ -139,6 +139,17 @@ export function relationshipFromDay(day: Pillar): TopicReading | undefined {
   return { id: 'relationship-day-practice', system: '四柱推命', text: affinity.habit, detail: leadingHiddenStemDetail(day, main) }
 }
 
+export function workFromDay(day: Pillar): TopicReading | undefined {
+  const hidden = day.hiddenStems[0]
+  const style = lookupStyle(monthStyles, hidden?.tenGod)
+  if (!hidden || !style) return
+  return {
+    id: 'work-day-role', system: '四柱推命',
+    text: `${style.role}で、持ち味を生かしやすいでしょう。${style.method}`,
+    detail: leadingHiddenStemDetail(day, hidden),
+  }
+}
+
 export function workFromMonth(month: Pillar, expression = month.hiddenStems.find(stem => ['食神', '傷官'].includes(stem.tenGod))): TopicReading | undefined {
   if (expression && ['正官', '偏官'].includes(month.stemTenGod)) return {
     id: 'work-specification', system: '四柱推命',

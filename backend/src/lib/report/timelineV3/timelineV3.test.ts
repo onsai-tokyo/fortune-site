@@ -6,7 +6,7 @@ import { personalParts } from './personal.js'
 import { composeYear, parts, timelineV3Cards, selfVoice, pastizeAll } from './compose.js'
 import { timelineContext, yearSignals, decideYear } from './signals.js'
 import { TIMELINE_V3_SAMPLES, SAMPLE_RANGE } from './samples.js'
-import { depthParts } from './depth.js'
+import { depthParts, yearTone } from './depth.js'
 import { areaParts, neutralActivityText } from './areas.js'
 
 const strings = (x: unknown): string[] => typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : []
@@ -82,7 +82,7 @@ for (const [name, input] of Object.entries(TIMELINE_V3_SAMPLES)) {
     const titles = new Map<string, number>()
     for (const c of cards) {
       const sections = c.sections!
-      assert.ok(sections.length >= 4 && sections.length <= 14, `${c.id} sections`)
+      assert.ok(sections.length >= 4 && sections.length <= 16, `${c.id} sections`)
       // depth paragraphs: adults always get the months-inside-the-year and continuity sections
       const heads = sections.map(s => s.heading)
       const adultY = Number(c.id.slice(-4)) - Number(input.birthDate!.slice(0, 4)) >= 18
@@ -144,6 +144,21 @@ test('birth time unknown: no Vedic signals, no chapters, no dasha periods', () =
     assert.ok(!s.move.hits.some(h => h.id === 'TL3-M3'))
     assert.equal(s.chapterStarts.length, 0)
   }
+})
+
+test('節入り時刻が不明な日は年・月の根拠と追い風の判断を保留し、日柱から年表を読む', () => {
+  const birth = { birthDate: '2001-02-04', birthplace: '東京都', gender: 'female' }
+  const unknown = timelineContext(birth, 2026)!
+  assert.equal(unknown.natal.natal.month, null)
+  assert.equal(yearTone(unknown, 2027, yearSignals(unknown, 2027).pillar), null)
+  const [card] = timelineV3Cards(birth, 2027, 2027, 2026, 'simple')
+  const text = display0(card)
+  assert.match(text, /年・月の干支が変わる.*追い風・向かい風の判定は保留/u)
+  assert.match(text, /性質は、生まれた日の干支から/u)
+  assert.doesNotMatch(text, /追い風と向かい風が半々|生まれた日と月の干支|インド占星術の期間/u)
+  assert.ok(card.evidence.some(e => e.detail.includes('日干戊')))
+  const known = timelineContext({ ...birth, birthTime: '09:00' }, 2026)!
+  assert.ok(yearTone(known, 2027, yearSignals(known, 2027).pillar))
 })
 
 test('validated reference points (fixed judgements for the first three samples) are reproduced', () => {
@@ -318,13 +333,14 @@ test('movement quality: the leading direction of the possibilities follows the s
   }
 })
 
-test('simple style: one paragraph per year, plain words, same judgement as the detailed cards', async () => {
+test('simple style: a short main reading, optional action and birth-input guidance, same judgement as detailed', async () => {
   const { buildCoupleTimelineV3 } = await import('./couple.js')
   const { COUPLE_SAMPLES } = await import('./samples.js')
   const { timelineV3CardIsValid } = await import('./index.js')
   const check = (name: string, c: any, adult: boolean, past: boolean) => {
     assert.equal(c.sections[0].body, c.summary)
-    assert.ok(c.sections.length <= 2, `${name} ${c.id} sections`)
+    assert.ok(c.sections.length <= 4, `${name} ${c.id} sections`)
+    assert.ok(c.sections.slice(1).every((s: { heading: string }) => ['根拠と期間', '読みの前提', '仕事のアイデアを形にするなら'].includes(s.heading)), `${name} ${c.id} section headings`)
     const n = [...c.summary].length
     if (adult) assert.ok(n >= 120 && n <= 330, `${name} ${c.id} length ${n}`)
     assert.equal(containsJargon(c.summary), false, `${name} ${c.id}: ${findJargon(c.summary)}`)
@@ -355,6 +371,21 @@ test('simple style: one paragraph per year, plain words, same judgement as the d
     const golden = JSON.parse(readFileSync(new URL(`./fixtures/simple_couple_${name}.json`, import.meta.url), 'utf8'))
     assert.deepEqual(r.entries.filter(e => e.card).map((e: any) => ({ id: e.card.id, title: e.card.title, tags: e.card.tags, summary: e.card.summary })), golden.cards)
   }
+})
+
+test('年表の主題が住まいでも、仕事の試作が算出された年は具体策と期間が読める', () => {
+  const birth = { birthDate: '1988-10-17', birthTime: '10:44', birthplace: '大阪府', gender: 'male' }
+  for (const style of ['simple', 'detailed'] as const) {
+    const [card] = timelineV3Cards(birth, 2028, 2028, 2026, style)
+    const work = card.evidence.find(e => e.businessTiming)?.businessTiming
+    const section = card.sections!.find(s => s.heading === '仕事のアイデアを形にするなら')!
+    assert.equal(work?.phase, 'trial')
+    assert.ok(section.body.includes(work!.action))
+    assert.ok(section.body.includes(work!.period.label))
+    assert.match(section.body, /価格.*費用/u)
+  }
+  const past = timelineV3Cards(birth, 2028, 2028, 2029, 'simple')[0]
+  assert.ok(past.sections!.every(s => s.heading !== '仕事のアイデアを形にするなら'))
 })
 
 test('年表 (life events): wording only — same judgement, the event is restated, no hit claims, golden fixture', async () => {

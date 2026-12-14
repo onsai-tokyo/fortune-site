@@ -148,8 +148,9 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   // both adults: how the year's elements meet each chart
   const DP = depthParts().pair
   const adultA = sa.age >= 18, adultB = sb.age >= 18
-  if (adultA && adultB) {
-    const ta = yearTone(a, year, sa.pillar).tone, tb = yearTone(b, year, sb.pillar).tone
+  const ta = adultA ? yearTone(a, year, sa.pillar)?.tone : undefined
+  const tb = adultB ? yearTone(b, year, sb.pillar)?.tone : undefined
+  if (ta && tb) {
     flow.push(ta === tb ? fill(DP.toneSameLine, { a: DP.toneWord[ta] }) : fill(DP.toneLine, { a: DP.toneWord[ta], b: DP.toneWord[tb] }))
     // the pair sentence is advice-like; past years keep only the factual tone line
     if (!past) flow.push((ta !== tb ? DP.tonePair.different : ta === 'tailwind' ? DP.tonePair.bothTail : ta === 'headwind' ? DP.tonePair.bothHead : DP.tonePair.bothMixed)[j])

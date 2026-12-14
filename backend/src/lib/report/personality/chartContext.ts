@@ -7,10 +7,10 @@ import { nearbySolarHourBoundary } from '../../birthClocks.js'
 import { personalReadingsFromChart } from './personalReadings.js'
 import {
   planetPosition as position, relationshipFromDay, romanticEntryFromAxis, romanticEntryFromPillars,
-  workFromMidheaven, workFromMonth, type TopicReading,
+  workFromDay, workFromMidheaven, workFromMonth, type TopicReading,
 } from './topicReadings.js'
 
-export const PERSONALITY_CHART_CONTEXT_VERSION = 'personality-chart-context-v6'
+export const PERSONALITY_CHART_CONTEXT_VERSION = 'personality-chart-context-v7'
 
 type ChartParagraph = { id: string; text: string; evidence: ReportCardEvidence[]; refs: string[]; lead?: true; beforeSource?: true }
 
@@ -136,6 +136,8 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
       `${position(mercury)}。${position(moon)}。`, western))
   } else if (westernWork) {
     work.push({ ...topicParagraph(westernWork, !monthWork), beforeSource: true })
+  } else if (!monthWork) {
+    work.push(...leadReading(workFromDay(day)))
   }
   const ziwei = input.birthTime && input.ziwei?.available ? input.ziwei : undefined
   const standard = ziwei?.palaces, solar = ziwei?.apparentSolar?.palaces

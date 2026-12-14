@@ -134,9 +134,7 @@ test('日付だけでも月支で読み分け、節入り当日は確定する�
   const love = boundary.cards.find(card => card.id === 'personality-08')!
   assert.match(love.evidence.filter(e => e.family === 'personality-chart-context').map(e => e.detail).join(''), /日柱/u)
   assert.ok(love.evidence.every(e => !e.detail.includes('月柱')))
-  const work = boundary.cards.find(card => card.id === 'personality-11')!
-  assert.ok(work.evidence.every(e => e.family !== 'personality-chart-context'))
-  for (const item of ['01', '02', '03', '04', '05', '07', '10', '13', '14']) {
+  for (const item of ['01', '02', '03', '04', '05', '06', '07', '10', '11', '12', '13', '14']) {
     const card = boundary.cards.find(card => card.id === `personality-${item}`)!
     const chartEvidence = card.evidence.filter(e => e.family === 'personality-chart-context')
     assert.ok(chartEvidence.length > 0 && chartEvidence.every(e => /日柱|日支/u.test(e.detail) && !e.detail.includes('月柱')), card.id)
@@ -147,6 +145,30 @@ test('日付だけでも月支で読み分け、節入り当日は確定する�
   assert.match(relationship.title, /二人で気負わず続けられる予定/u)
   assert.ok(relationship.evidence.some(e => e.family === 'personality-chart-context' && e.detail.includes('日柱丙戌')))
   assert.ok(!relationship.sections![0].body.includes('重く受け取られます'))
+})
+
+test('確定した命式からの読みを優先し、別々の未統合文を重ねない', () => {
+  const inputs = [
+    { year: 1988, month: 10, day: 17, hour: 10, minute: 44, birthplace: '大阪府' },
+    { year: 1997, month: 8, day: 13, hour: 23, minute: 45, birthplace: '北海道' },
+  ]
+  for (const { year, month, day, hour, minute, birthplace } of inputs) {
+    const report = buildPersonalityStructuredReport({
+      ...selectorInput(), ...birthShichuDetails(year, month, day, hour, minute, birthplace),
+      birthDate: new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10),
+      birthTime: `${hour}:${minute}`, birthplace, sukuyo: getSukuyo(year, month, day),
+      astrology: calcAstrology(year, month, day, hour, minute, birthplace),
+    })
+    for (const id of ['personality-02', 'personality-13']) {
+      const card = report.cards.find(card => card.id === id)!
+      const section = card.sections![0] as PersonalitySection
+      assert.equal(section.personality.headline.method, 'confirmed-chart-sentence-v1')
+      assert.ok(section.personality.paragraphs.every(p => p.reviewStatus !== 'legacy_unreviewed'))
+      assert.doesNotMatch(section.body, /組織勤務より自分の事業|自由業より堅実な勤め|窓口・旅行・自営|決断が速く、自信/u)
+    }
+    assert.ok(report.personality.audit.some(item => item.reasons.includes('display_uses_confirmed_chart_and_reviewed_synthesis')))
+    assert.deepEqual(reportContractViolations(withTiming(report)), [])
+  }
 })
 
 test('同じ日でも水星の部屋が変わると考え方と友人の場面が変わる', () => {
@@ -360,7 +382,7 @@ test('the adopted spouse calculation selects source material and survives stored
 test('missing, unsupported, inconsistent and boundary inputs hold only the spouse item', () => {
   const base = { ...selectorInput('庚辰', '角'), birthDate: '2026-01-06', birthTime: '00:00', birthplace: '東京都' }
   const cases: Array<[Partial<ReportInput>, string, RegExp]> = [
-    [{ birthTime: '' }, 'missing_birth_time', /出生情報が未指定/],
+    [{ birthTime: '' }, 'missing_birth_time', /出生時刻が未入力/],
     [{ birthplace: 'ロンドン' }, 'missing_time_zone', /出生地の標準時を確認できない/],
     [{ birthTimeZone: 'Europe/London' }, 'unsupported_time_zone', /標準時にはまだ対応/],
     [{ birthDate: '1949-07-01' }, 'unsupported_birth_date', /確認済みの年代/],

@@ -24,6 +24,8 @@ import { workContextFor } from './workContext.js'
 
 type Parts = typeof import('./data/parts.json')
 let PARTS: any
+const BIRTH_INPUT_HEADING = '読みの前提'
+const BUSINESS_HEADING = '仕事のアイデアを形にするなら'
 export function parts(): any {
   PARTS ??= JSON.parse(readFileSync(new URL('./data/parts.json', import.meta.url), 'utf8'))
   return PARTS
@@ -183,6 +185,10 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
   const adult = d.ageBand === 'adult'
   const decade = adult ? decadeParagraph(ctx, d, P.chapters.daiun, past) : null
   const timing = adult ? timingParagraph(ctx, d, P.chapters) : null
+  const unconfirmed = [!ctx.natal.natal.year && '年', !ctx.natal.natal.month && '月'].filter(Boolean).join('・')
+  const birthInputNote = unconfirmed
+    ? `出生時刻が分からず、節入りの前後で${unconfirmed}の干支が変わるため、確かめられる干支を使って読んでいます。${!ctx.strength ? '追い風・向かい風の判定は保留です。' : ''}`
+    : ctx.decadesApprox && decade ? '出生時刻が分からないため、10年ごとの流れは正午を基準にした目安です。' : ''
   const continuity = adult ? continuityParagraph(ctx, d, nowYear) : null
   const palace = adult ? palaceParagraph(ctx, year, past) : null
   // v2.11: how the year meets the person's own nature (day stem × year, month structure × year)
@@ -224,9 +230,11 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
     evidence.push({ family: 'vedic-transit', system: 'インド占星術', detail: transitBasis(transit), transit })
   }
   const business = adult && !past ? businessTiming(ctx.natal.natal, s, extended?.transits) : undefined
+  const businessEvidence: ReportCardEvidence[] = []
   if (business) {
-    evidence.push({ family: 'business-timing', system: business.period.calendar === 'western-transit' ? '西洋占星術' : '四柱推命', businessTiming: business,
+    businessEvidence.push({ family: 'business-timing', system: business.period.calendar === 'western-transit' ? '西洋占星術' : '四柱推命', businessTiming: business,
       detail: `${business.action} 根拠は${business.basis.join('、')}（${business.period.label}）` })
+    evidence.push(...businessEvidence)
   }
   const terms = new Set<string>([s.tenGod === '正印' ? '印綬' : s.tenGod])
   const periodText = s.relationship.r1Periods.map(p => `${formatMonth(p.start)}〜${formatMonth(p.end)}`)
@@ -252,13 +260,14 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
   for (const x of [decade, timing, palace]) if (x) { evidence.push(...x.evidence); x.terms.forEach(t => terms.add(t)) }
   if (personal) evidence.push(...personal.evidence)
   if (life) evidence.push(...life.evidence)
-  if (adult) basis[0] = depthParts().evidence[ctx.vedic ? 'combined' : 'combinedNoTime']
+  if (adult) basis[0] = ctx.vedic ? depthParts().evidence.combined
+    : `この年の干支と、出生情報から確かめられた干支の関係を四柱推命で読みます。${decade ? '10年ごとの流れも合わせて見ています。' : ''}`
   if (tone) { basis.push(depthParts().evidence.tone); evidence.push({ family: 'annual-context', system: '四柱推命', detail: tone.detail }) }
-  if (personal) basis.push(personalParts().evidence)
+  if (personal) basis.push(personal.structure ? personalParts().evidence : '本人の性質は、生まれた日の干支から読んでいます。')
   if (lifeText) basis.push(eventTimeline().evidence)
   if (stageLine) { basis.push(ST.evidence); evidence.push({ family: 'timeline-v3', system: '四柱推命', detail: `時期：${d.stage!.kind}（${d.stage!.kind === 'age' ? `${d.stage!.k}歳` : `${d.stage!.since}年から${d.stage!.k}年目`}）` }) }
   if (continuity) basis.push(depthParts().evidence.continuity)
-  basis.push(fill(E.period, { year }), E.note)
+  basis.push(ctx.vedic ? fill(E.period, { year }) : `対象期間は${year}年の立春から翌年の立春までです（日本時間）。`, E.note)
   const termGloss = [...terms].map(t => glossFor(t)).filter((x): x is NonNullable<typeof x> => !!x).map(x => ({ term: x.term, plain: x.plain, system: x.system }))
 
   // ---- section 5 (only in chapter-start years): chapter
@@ -306,6 +315,8 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
     ...(continuity ? [{ heading: DH.continuity, body: tense(continuity.transition) + continuity.next, evidence: [], termGloss: [] }] : []),
     { heading: past ? H.advicePast : H.advice, body: advice, evidence: [], termGloss: [] },
     ...(chapterTexts.length ? [{ heading: H.chapter, body: chapterTexts.join(''), evidence: [], termGloss: [] }] : []),
+    ...(birthInputNote ? [{ heading: BIRTH_INPUT_HEADING, body: birthInputNote, evidence: [], termGloss: [] }] : []),
+    ...(business ? [{ heading: BUSINESS_HEADING, body: `${business.action}\n\n時期の目安は${business.period.label}です。`, evidence: businessEvidence, termGloss: [] }] : []),
     { heading: H.basis, body: basis.join('\n\n'), evidence, termGloss },
   ]
 
@@ -427,13 +438,12 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
 
 export type TimelineStyle = 'simple' | 'detailed'
 /**
- * Simple style (default in the app): the card keeps title / tags / basis, and its reading becomes one paragraph
- * (summary = the paragraph). The calculation meta records style: 'simple' so saved cards can be re-rendered the same way.
+ * Keep the short main reading, plus calculated actions and any limits that affect how to read it.
  */
 export function toSimpleCard(card: ReportCard, simple: string, title?: string): ReportCard {
-  const basis = (card.sections ?? []).find(x => x.heading === parts().sectionHeadings.basis)
   const main: ReportSection = { heading: depthParts().simple.heading, body: simple, evidence: [], termGloss: [] }
-  const sections = basis ? [main, basis] : [main]
+  const keep = [BIRTH_INPUT_HEADING, BUSINESS_HEADING, parts().sectionHeadings.basis]
+  const sections = [main, ...(card.sections ?? []).filter(section => keep.includes(section.heading))]
   const withStyle = (meta: unknown) => meta && typeof meta === 'object' ? { ...(meta as object), style: 'simple' } : meta
   const c: any = card
   return {

@@ -1,4 +1,7 @@
 import { BRANCHES, PILLAR_LABEL, branchRelations, mainHiddenStem, stemsCombine, tenGod, type NatalPillars } from './bazi.js'
+
+export const RELATIONSHIP_REVIEW_EVENT = '気づいていなかったすれ違いや、前提の違いが見えやすい'
+export const RELATIONSHIP_REVIEW_THEME = '気づいていなかったすれ違いや、前提の違いを確かめること'
 import type { evidencePeriod } from './calendar.js'
 import type { ReportCardEvidence } from '../reportCards.js'
 
@@ -45,7 +48,7 @@ export function baziRelationshipEvidence(natal: NatalPillars, spouseGods: readon
   const relations = branchRelations(day[1], pillar[1])
   if (relations.includes('六合')) add('day_union', 'progress', '支', '日支と六合（縁がまとまりやすい）', [`日支${day[1]}`])
   const reviews: Record<string, string> = {
-    冲: '日支と冲（関係が動きやすい）', 破: '日支と破（隠れていたずれが表面化しやすい）',
+    冲: '日支と冲（関係が動きやすい）', 破: '日支と破（すれ違いに気づきやすい）',
     害: '日支と害', 刑: '日支と刑', 自刑: '日支と自刑',
   }
   for (const rel of relations) if (reviews[rel]) add('day_review', 'review', '支', reviews[rel], [`日支${day[1]}`])

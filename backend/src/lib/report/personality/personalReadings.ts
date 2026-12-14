@@ -196,6 +196,14 @@ const steadyThemes = {
   research: '気になったことを調べて、自分でも説明できるところまで理解が進むと、取り組みを続けやすくなります。',
 }
 
+const teamPractice: Record<keyof typeof pillarStyles, string> = {
+  peer: '一緒に進める課題では、各自が決めてよい範囲を初めに話しておくと、途中で判断が止まりにくくなります。',
+  expression: '改良案を出すときは、変更する箇所を一つ見本にし、使う人に試してもらうところまで担当すると進めやすくなります。',
+  resource: '協力を頼むときは、手を借りたい工程と、自分で終えられる工程を分けて伝えると段取りを組みやすくなります。',
+  responsibility: '進行が止まったときは、待っている判断と、その間に進められる作業を分けて伝えると力を発揮しやすくなります。',
+  research: '資料や手順を引き継ぐときは、初めて担当する人が迷いそうな箇所に、判断の理由も添えておくと役に立ちます。',
+}
+
 function westernStyle(p?: Planet | WesternChart['ascendant']) {
   const element = p && Object.hasOwn(signElements, p.sign) ? signElements[p.sign] : undefined
   return element ? westernStyles[element] : undefined
@@ -221,7 +229,8 @@ const western = (id: string, text: string, detail: string): TopicReading => ({ i
 export function personalReadingsFromChart(day: Pillar, month: Pillar | undefined, chart?: WesternChart) {
   const dayTheme = themeFromPillar(day, 'hidden')
   const monthTheme = themeFromPillar(month, 'hidden')
-  const outwardTheme = themeFromPillar(month, 'stem')
+  const monthStemTheme = themeFromPillar(month, 'stem')
+  const outwardTheme = monthStemTheme ?? dayTheme
   const learningTheme = monthTheme ?? dayTheme
   const mercury = chart?.planets.find(planet => planet.name === '水星')
   const moon = chart?.planets.find(planet => planet.name === '月')
@@ -230,7 +239,7 @@ export function personalReadingsFromChart(day: Pillar, month: Pillar | undefined
   const outerStyle = westernStyle(chart?.ascendant)
   const stem = day.kanshi[0] as keyof typeof stems
   const life = Object.hasOwn(stems, stem)
-    ? bazi('life-axis-day-month', stems[stem] + (monthTheme ? steadyThemes[monthTheme.group] : ''), `日柱${day.kanshi}、日干は${stem}。${monthTheme?.detail ?? ''}`)
+    ? bazi('life-axis-day-month', stems[stem] + (learningTheme ? steadyThemes[learningTheme.group] : ''), `日柱${day.kanshi}、日干は${stem}。${learningTheme?.detail ?? ''}`)
     : undefined
   const thinkingScene = mercury?.house && thinkingScenes[mercury.house - 1]
   const thinking = mercury && mindStyle
@@ -251,11 +260,11 @@ export function personalReadingsFromChart(day: Pillar, month: Pillar | undefined
     : dayTheme && bazi('recovery-day', dayTheme.style.recovery, dayTheme.detail)
   const outer = chart?.ascendant && outerStyle
     ? western('public-ascendant', outerStyle.outer, `アセンダントは${chart.ascendant.sign}。`)
-    : outwardTheme && bazi('public-month', outwardTheme.style.outer, outwardTheme.detail)
+    : outwardTheme && bazi(monthStemTheme ? 'public-month' : 'public-day', outwardTheme.style.outer, outwardTheme.detail)
   const friendsChart = houseRuler(chart, 11)
   const friendsScene = friendsChart?.planet.house && friendshipScenes[friendsChart.planet.house - 1]
   const friends = friendsChart && friendsScene
-    ? western('friendship-eleventh-house', `${friendsScene}に、次にも話したい人が見つかりやすい読みです。一緒にしたことのうち、互いが面白かったところを言葉にすると、次に誘うきっかけになります。`,
+    ? western('friendship-eleventh-house', `${friendsScene}に、また話したい相手が見つかりやすいでしょう。一緒にやって面白かったことを話すと、次に誘うきっかけになります。`,
       `仲間との関わりを見る第11室の入口は${friendsChart.sign}で、その支配星の${planetPosition(friendsChart.planet)}。`)
     : learningTheme && bazi('friendship-pillars', learningTheme.style.friends, learningTheme.detail)
   const home = houseRuler(chart, 4)
@@ -264,11 +273,11 @@ export function personalReadingsFromChart(day: Pillar, month: Pillar | undefined
   const family = home && homePreference
     ? western('household-fourth-house', homePreference, `暮らしの土台を見る第4室の入口は${home.sign}で、その支配星は${home.planet.name}。`)
     : dayTheme && bazi('household-day', dayTheme.style.family, dayTheme.detail)
-  const team = outwardTheme && bazi('team-month', outwardTheme.style.team, outwardTheme.detail)
+  const team = outwardTheme && bazi(monthStemTheme ? 'team-month' : 'team-day', outwardTheme.style.team + teamPractice[outwardTheme.group], outwardTheme.detail)
   const dailyWork = houseRuler(chart, 6)
   const workScene = dailyWork?.planet.house && workScenes[dailyWork.planet.house - 1]
   const setting = dailyWork && workScene
-    ? western('setting-sixth-house', `${workScene}で、力を使いやすい読みです。働く場所を選ぶときは、忙しい日の実際の仕事の流れを聞くと、そうした環境があるかを確かめやすくなります。`,
+    ? western('setting-sixth-house', `${workScene}だと力を発揮しやすいでしょう。働く場所を選ぶときは、普段の仕事を誰とどう進めているかを聞くと、具体的な働き方を想像しやすくなります。`,
       `日常の働き方を見る第6室の入口は${dailyWork.sign}で、その支配星の${planetPosition(dailyWork.planet)}。`)
     : learningTheme && bazi('setting-pillars', learningTheme.style.setting, learningTheme.detail)
   const finances = dayTheme && bazi('money-day', dayTheme.style.money, dayTheme.detail)

@@ -295,7 +295,7 @@ test('1995-02-20 05:40 女性の大運・流年を固定値で再現する', () 
   ])
   const year2023 = timing.annual.find(item => item.year === 2023)
   assert.ok(year2023?.relationshipSignals.some(signal => signal.includes('日支と破')))
-  assert.ok(year2023?.themes.some(theme => theme.includes('隠れていたずれ')))
+  assert.ok(year2023?.themes.some(theme => theme.includes('すれ違いや、前提の違いを確かめる')))
   const year2027 = timing.annual.find(item => item.year === 2027)
   assert.equal(year2027?.kanshi, '丁未')
   assert.equal(year2027?.age, 32)
@@ -343,12 +343,12 @@ test('紫微斗数は早子時と晩子時を別のインデックスで扱う',
 test('恋愛年運は吉凶ではなく関係の出来事類型を組み合わせで判定する', () => {
   const timing = calcTimingCycles(1995, 2, 20, 5, 40, 'female')
   const march2018 = timing.annual.find(item => item.year === 2018)?.monthly.find(item => item.month === 3)
-  assert.ok(march2018?.relationshipEvents.some(event => event.includes('隠れていたずれ')))
+  assert.ok(march2018?.relationshipEvents.some(event => event.includes('すれ違いや、前提の違いが見えやすい')))
   assert.ok(march2018?.relationshipEvents.some(event => event.includes('出会いや接触')))
   const year2020 = timing.annual.find(item => item.year === 2020)
   assert.ok(year2020?.relationshipEvents.some(event => event.includes('関係や生活環境を組み替え')))
   const year2023 = timing.annual.find(item => item.year === 2023)
-  assert.ok(year2023?.relationshipEvents.some(event => event.includes('隠れていたずれ')))
+  assert.ok(year2023?.relationshipEvents.some(event => event.includes('すれ違いや、前提の違いが見えやすい')))
 })
 
 test('1995-06-30 女性の関係転換から結婚までの流れを出生時刻なしでも再現する', () => {

@@ -110,6 +110,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
   })
   const expectedChapterIds = Object.keys(PERSONALITY_CHAPTER_ITEMS)
   const context = chartContext(input)
+  const audit = [...composition.audit]
   if (composition.version !== PERSONALITY_VERSION
     || composition.chapters.map(chapter => chapter.id).join('|') !== expectedChapterIds.join('|')) {
     throw new Error('PERSONALITY_LAYOUT_MISMATCH')
@@ -120,9 +121,15 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
     return chapter.sections.map(section => {
       const additions = section.status === 'ready' ? context[section.id] ?? [] : []
       const lead = additions.find(paragraph => paragraph.lead)
-      // Chart-derived work examples already state a role and its conditions.
-      // A second occupational list would imply the same level of specificity.
-      const sources = lead && section.id === '11_働き方' ? [] : section.paragraphs.map(polishSourceParagraph)
+      // Section-level source snippets are useful for audit. A confirmed reading
+      // can use reviewed synthesis, but raw source lists can give incompatible advice.
+      const allowed = new Set(section.paragraphs.filter(p => !lead || (section.id !== '11_働き方'
+        && p.reviewStatus !== 'legacy_unreviewed')).map(p => p.id))
+      const sources = section.paragraphs.filter(p => {
+        if (allowed.has(p.id) && (p.kind !== 'editorial_advice' || p.derivedFrom?.every(dep => dep.startsWith('source:') || allowed.has(dep)))) return true
+        audit.push({ sectionId: section.id, paragraphId: p.id, disposition: 'withheld', reasons: ['display_uses_confirmed_chart_and_reviewed_synthesis'] })
+        return false
+      }).map(polishSourceParagraph)
       const reviewStatus = sources.length !== section.paragraphs.length || sources.some((p, i) => p !== section.paragraphs[i])
         ? 'composition_revised' : section.reviewStatus
       const headlineParagraph = lead ?? sources.find(p => p.kind === 'astrological_interpretation') ?? sources[0]
@@ -181,7 +188,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
       // Persist calculation disposition without duplicating a person's birth timestamp.
       spouseCalculation: { status: spouse.status, methodVersion: PERSONALITY_SPOUSE_VERSION,
         ...(spouse.status === 'ready' ? { star: spouse.star, branch: spouse.branch } : { reason: spouse.reason }) },
-      audit: composition.audit },
+      audit },
   }
   return { ...report, ...finalizeReportProvenance(report, `${PERSONALITY_VERSION}|${PERSONALITY_LAYOUT_VERSION}|${PERSONALITY_SPOUSE_VERSION}|${PERSONALITY_CHART_CONTEXT_VERSION}`) }
 }
@@ -237,7 +244,7 @@ export function personalityCardShapeIsValid(card: ReportCard): boolean {
           && (trace.status === 'pending'
             ? trace.paragraphs.length === 1 && p.kind === 'pending_input' && p.refs.length === 0
             : p.refs.length > 0 && (['astrological_interpretation', 'editorial_advice', 'interpretation_limit'].includes(p.kind)
-              || (p.kind === 'birth_chart_context' && ['personality-chart-context-v1', 'personality-chart-context-v2', 'personality-chart-context-v3', 'personality-chart-context-v4', 'personality-chart-context-v5', PERSONALITY_CHART_CONTEXT_VERSION].includes(p.reviewStatus)
+              || (p.kind === 'birth_chart_context' && ['personality-chart-context-v1', 'personality-chart-context-v2', 'personality-chart-context-v3', 'personality-chart-context-v4', 'personality-chart-context-v5', 'personality-chart-context-v6', PERSONALITY_CHART_CONTEXT_VERSION].includes(p.reviewStatus)
                 && p.refs.every(ref => section.evidence.some(item => item.family === 'personality-chart-context' && ref === `${item.system}:${item.detail}`))))))
         && card.pages[index].label === section.heading && card.pages[index].text === section.body
     }))

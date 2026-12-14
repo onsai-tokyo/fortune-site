@@ -196,9 +196,9 @@ export function dayMasterStrength(ctx: TimelineContext) {
   return ctx.strength
 }
 export type MixedKind = 'stemGood' | 'branchGood' | 'yearGoodDecadeBad' | 'yearBadDecadeGood'
-export function yearTone(ctx: TimelineContext, year: number, pillar: string): { tone: Tone; mixed: MixedKind | null; detail: string } {
+export function yearTone(ctx: TimelineContext, year: number, pillar: string): { tone: Tone; mixed: MixedKind | null; detail: string } | null {
   const m = dayMasterStrength(ctx)
-  if (!m) return { tone: 'mixed', mixed: null, detail: '節入りの前後で出生時の命式が分かれるため、旺衰の補足を保留' }
+  if (!m) return null
   const good = (stem: string) => m.favorableElements.includes(stemElement(stem))
   // votes: the year stem and the year branch (main hidden stem) count 1 each; the 10-year pillar stem, when known,
   // adds +0.5 when it helps and -0.5 when it does not. >= 2 tailwind, <= 0 headwind, otherwise mixed:
@@ -214,11 +214,13 @@ export function yearTone(ctx: TimelineContext, year: number, pillar: string): { 
   const mixed: MixedKind | null = tone !== 'mixed' ? null : y === 2 ? 'yearGoodDecadeBad' : y === 0 ? 'yearBadDecadeGood' : stemOk ? 'stemGood' : 'branchGood'
   return { tone, mixed, detail: `${m.method}で${m.label}、有利五行は${m.favorableElements.join('・')}。年干${pillar[0]}・年支${pillar[1]}${dec ? `・大運${dec.d.pillar}` : ''}を照合（年全体の補足）。` }
 }
-export function toneSentence(ctx: TimelineContext, year: number, pillar: string): { text: string; detail: string } {
+export function toneSentence(ctx: TimelineContext, year: number, pillar: string) {
   const D = depthParts()
-  const { tone, mixed, detail } = yearTone(ctx, year, pillar)
+  const reading = yearTone(ctx, year, pillar)
+  if (!reading) return null
+  const { tone, mixed, detail } = reading
   // rotate by how many earlier years since age 18 had the same reading (range-independent)
-  const same = (y: number) => { const t = yearTone(ctx, y, pillarOf(y)); return t.tone === tone && t.mixed === mixed }
+  const same = (y: number) => { const t = yearTone(ctx, y, pillarOf(y)); return t?.tone === tone && t.mixed === mixed }
   let seen = 0
   for (let y = ctx.birthYear + 18; y < year; y++) if (same(y)) seen++
   const list: string[] = mixed ? D.toneMixed[mixed] : D.tone[tone]

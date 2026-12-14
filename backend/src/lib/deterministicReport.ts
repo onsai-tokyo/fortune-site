@@ -684,7 +684,7 @@ export function buildDeterministicReport(input: ReportInput): string {
     if (/責任|肩書|正式/.test(text)) keys.push('responsibility', 'stability')
     if (/学び|資格|支援/.test(text)) keys.push('exploration', 'insight')
     if (/自立|仲間|活動範囲|組み替え/.test(text)) keys.push('independence', 'transformation')
-    if (/隠れていたずれ|前提の見直し/.test(text)) keys.push('transformation', 'insight')
+    if (/隠れていたずれ|前提の見直し|すれ違いや、前提の違い/.test(text)) keys.push('transformation', 'insight')
     if (/縁|まとまり|関係の正式化/.test(text)) keys.push('harmony', 'stability')
     return [...new Set(keys)]
   }
@@ -771,7 +771,7 @@ export function buildDeterministicReport(input: ReportInput): string {
         showRelation ? concrete(domain.relation) : '',
       ].filter(Boolean).join(' ')
       const relationship = hasRelationshipBreak
-        ? ' 関係の前提や隠れていたずれが表面化し、続け方を見直す動きも起こりやすくなります。'
+        ? ' これまで気づかなかったすれ違いから、関係の続け方を見直す場面がありそうです。'
         : hasRelationshipShift && hasSpouseSignal
           ? ' 関係の状態が動きやすく、交際開始・別離・復縁などの形で結論が表れる場合があります。'
         : item.relationshipSignals.length && shared.some(key => ['harmony', 'stability', 'responsibility'].includes(key))

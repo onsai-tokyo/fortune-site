@@ -6,7 +6,7 @@ import { calcAstrology } from '../astrology.js'
 import { Solar } from 'lunar-javascript'
 import { confirmedSolarTermPillars, solarMonthPeriod, solarTermCursor, solarYearPeriod } from './calendar.js'
 import { BRANCHES, CONTROLS, GENERATES, HIDDEN_STEMS, STEMS, STEM_ELEMENTS, annualContextNotes, baziStrength, branchRelations, branchesCombine, calcTenGod, dayVoidBranches, spouseGodsFor } from './bazi.js'
-import { baziRelationshipEvidence, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, type RelationshipEvidence } from './relationshipEvidence.js'
+import { baziRelationshipEvidence, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, RELATIONSHIP_REVIEW_EVENT, RELATIONSHIP_REVIEW_THEME, type RelationshipEvidence } from './relationshipEvidence.js'
 import { calcZiwei } from '../ziwei.js'
 import { ziweiBirthChartReader, type ZiweiYearComparison } from '../ziwei.js'
 import { birthClockAlternatives, compareBirthClocks, type BirthClockAlternatives } from '../birthClocks.js'
@@ -231,7 +231,7 @@ function relationshipEventLabels(evidence: RelationshipEvidence[]): string[] {
   return [
     encounter ? '出会いや接触が増えやすい' : '',
     clash ? '関係や生活環境を組み替えやすい' : '',
-    disruption ? '隠れていたずれや前提が表面化しやすい' : '',
+    disruption ? RELATIONSHIP_REVIEW_EVENT : '',
     review && !clash && !disruption ? '距離感や暮らしの取り決めを見直しやすい' : '',
     formal ? '関係の定義や将来に向けて、同居・婚約・結婚などの節目を具体的に相談しやすい' : '',
     negotiation && !formal ? '約束をすり合わせ、関係の進め方を相談しやすい' : '',
@@ -260,7 +260,7 @@ function timingThemes(tenGod: string, branchRelation?: string): string[] {
   const themes = [themeByTenGod[tenGod] ?? '自分の基準を確かめ、活動の形を整えること']
   if (branchRelation === '六合') themes.push('縁がまとまること')
   if (branchRelation === '冲') themes.push('移動や配置転換で関係を組み替えること')
-  if (branchRelation === '破') themes.push('隠れていたずれや前提を見直すこと')
+  if (branchRelation === '破') themes.push(RELATIONSHIP_REVIEW_THEME)
   return themes
 }
 

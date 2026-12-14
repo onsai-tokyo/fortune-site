@@ -3,6 +3,8 @@
  * Each entry keeps one specific source meaning. No scoring, year selection, monthly
  * inference, personal history or generic default belongs in this renderer.
  */
+import { RELATIONSHIP_REVIEW_EVENT, RELATIONSHIP_REVIEW_THEME } from '../divination/relationshipEvidence.js'
+
 export interface AnnualPhrase { id: string; title: string; body: string; detail?: string }
 
 const COPY: Record<string, AnnualPhrase> = {
@@ -54,7 +56,7 @@ const COPY: Record<string, AnnualPhrase> = {
     id: 'environment-change', title: '場所や担当の変化から、関わり方を見直す年',
     body: '居場所や担当が変わることを通じて、人との関わり方を組み直すことにも目が向く時期です。',
   },
-  '隠れていたずれや前提を見直すこと': {
+  [RELATIONSHIP_REVIEW_THEME]: {
     id: 'review-assumptions', title: '見過ごしていた食い違いを確かめ直す年',
     body: '表に出ていなかった食い違いや、当たり前だと思っていた前提を見つめ直すこともテーマになります。',
   },
@@ -62,7 +64,7 @@ const COPY: Record<string, AnnualPhrase> = {
     id: 'new-encounters', title: '新しい人と知り合う機会が広がる年',
     body: '新しい人との出会いや、人と交流する機会が広がりやすい時期です。',
   },
-  '隠れていたずれや前提が表面化しやすい': {
+  [RELATIONSHIP_REVIEW_EVENT]: {
     id: 'hidden-misalignment', title: '表に出ていなかった食い違いに気づく年',
     body: 'これまで見えていなかった食い違いが表に出て、関係の前提を確かめ直す場面が生まれやすい時期です。',
   },
@@ -133,8 +135,13 @@ const DETAILS: Record<string, string> = {
 
 export function annualNarrative(values: string[]): AnnualPhrase[] {
   const seen = new Set<string>()
+  const aliases: Readonly<Record<string, string>> = {
+    '隠れていたずれや前提を見直すこと': RELATIONSHIP_REVIEW_THEME,
+    '隠れていたずれや前提が表面化しやすい': RELATIONSHIP_REVIEW_EVENT,
+  }
   return values.flatMap(value => {
-    const source = value.trim()
+    const stored = value.trim()
+    const source = Object.hasOwn(aliases, stored) ? aliases[stored] : stored
     const phrase = Object.hasOwn(COPY, source) ? COPY[source] : undefined
     if (!phrase || seen.has(phrase.id)) return []
     seen.add(phrase.id)

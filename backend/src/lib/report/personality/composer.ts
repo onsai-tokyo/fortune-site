@@ -14,6 +14,7 @@ const GENERAL = '（全体）'
 function pendingSpouseText(reason: PersonalityInput['pendingSpouseReason']): string {
   switch (reason) {
     case 'calculation_not_connected': return '配偶者の人物像は、採用する計算方式での算出がまだ接続されていないため、ここでは保留です。'
+    case 'missing_birth_time': return '出生時刻が未入力のため、配偶者の人物像は保留です。'
     case 'missing_time_zone': return '出生地の標準時を確認できないため、配偶者の人物像は保留です。'
     case 'unsupported_time_zone': return 'この出生地の標準時にはまだ対応していないため、配偶者の人物像は保留です。'
     case 'unsupported_birth_date': return 'この生年月日は配偶者像の計算で確認済みの年代に含まれないため、ここでは保留です。'
