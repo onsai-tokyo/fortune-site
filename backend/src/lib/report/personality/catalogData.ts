@@ -114154,7 +114154,7 @@ const paragraphsBatch8: PersonalityCatalog['paragraphs'] = {
   },
   "material:day_pillar:丙戌:09:conclusion": {
     "id": "material:day_pillar:丙戌:09:conclusion",
-    "text": "一途だが、自分の愛情が強すぎると重く受け取られます。",
+    "text": "親しくなった相手を大切にし続けたい読みです。会いたい気持ちが強まったときは、相手が心地よい連絡の頻度も聞いてみてください。",
     "refs": [
       "DP23-027"
     ],
@@ -123459,7 +123459,7 @@ const paragraphsBatch11: PersonalityCatalog['paragraphs'] = {
   },
   "material:day_pillar:甲午:08:conclusion": {
     "id": "material:day_pillar:甲午:08:conclusion",
-    "text": "相手を観察して合うと判断すると、慎重な見極めから積極的なアプローチへ切り替わます。",
+    "text": "相手を観察して合うと判断すると、慎重な見極めから積極的なアプローチへ切り替わります。",
     "refs": [
       "DP31-020"
     ],

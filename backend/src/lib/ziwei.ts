@@ -1,4 +1,6 @@
 import { astro } from 'iztro'
+import { Lunar } from 'lunar-javascript'
+import { chartHourIndex, compareBirthClocks, type BirthClockComparison, type BirthClockReading } from './birthClocks.js'
 
 export const FATE_LAB_ZIWEI_CONFIG = Object.freeze({
   yearDivide: 'normal' as const,
@@ -42,18 +44,76 @@ export function resolveZiweiStarDetail(value: string): string | undefined {
   return STAR_DETAIL[stripped]
 }
 
-export function timeIndex(hour: number): number {
-  return hour === 23 ? 12 : Math.floor((hour + 1) / 2)
+export const timeIndex = chartHourIndex
+type ZiweiChart = ReturnType<typeof astro.bySolar>
+type Gender = 'male' | 'female'
+
+function ziweiChart(clock: BirthClockReading, gender: Gender) {
+  return astro.bySolar(clock.date, timeIndex(clock.hour), gender, true, 'ja-JP')
 }
 
-export function calcZiwei(year: number, month: number, day: number, hour: number | undefined, gender: 'male' | 'female', birthplace?: string) {
-  assertFateLabZiweiConfig()
-  if (hour === undefined) {
-    return { available: false as const, birthplace: birthplace || '未選択', reason: '紫微斗数は出生時刻が必要なため算出できません。' }
-  }
+const normalizePalace = (value: string) => value.replaceAll('祿', '禄').replace(/宮$/, '')
+const palacePosition = (palace: ZiweiChart['palaces'][number] | undefined) =>
+  palace ? { name: normalizePalace(palace.name), branch: palace.earthlyBranch } : null
+const lunarNewYear = (year: number) => Lunar.fromYmd(year, 1, 1).getSolar().toYmd()
 
-  const chart = astro.bySolar(`${year}-${month}-${day}`, timeIndex(hour), gender, true, 'ja-JP')
-  const palaces = chart.palaces.map(palace => ({
+function yearPlacement(chart: ZiweiChart, year: number) {
+  // With the adopted normal year boundary, July 1 always falls inside the named lunar year.
+  const { yearly } = chart.horoscope(`${year}-07-01`)
+  const lifePalace = palacePosition(chart.palaces[yearly.index])
+  const annualSpouse = yearly.palaceNames.findIndex(name => normalizePalace(name) === '夫妻')
+  const natalSpouse = chart.palaces.findIndex(palace => normalizePalace(palace.name) === '夫妻')
+  const mutagenNames = ['化禄', '化権', '化科', '化忌'] as const
+  const mutagenPlacements = yearly.mutagen.map((star, index) => {
+    const owners = chart.palaces.filter(candidate => [...candidate.majorStars, ...candidate.minorStars, ...candidate.adjectiveStars].some(entry => entry.name === star))
+    const owner = owners.length === 1 ? palacePosition(owners[0]) : null
+    return { mutagen: mutagenNames[index]!, star, palace: owner?.name ?? '', branch: owner?.branch ?? null }
+  })
+  const signals: string[] = []
+  const palace = lifePalace?.name
+  if (palace === '官禄' || palace === '財帛') signals.push('practicality', 'responsibility')
+  if (palace === '夫妻') signals.push('harmony', 'stability')
+  if (palace === '命') signals.push('initiative', 'transformation')
+  if (palace === '遷移') signals.push('transformation', 'exploration')
+  if (palace === '田宅') signals.push('stability', 'transformation')
+  return {
+    year, heavenlyStem: yearly.heavenlyStem, earthlyBranch: yearly.earthlyBranch,
+    period: { calendar: 'lunar-year' as const, start: lunarNewYear(year), endExclusive: lunarNewYear(year + 1) },
+    lifePalace, annualSpousePalace: palacePosition(chart.palaces[annualSpouse]),
+    natalSpousePalace: palacePosition(chart.palaces[natalSpouse]),
+    spouseOverlap: annualSpouse >= 0 && annualSpouse === natalSpouse,
+    activePalaces: lifePalace ? [String(chart.palaces[yearly.index].name).replaceAll('祿', '禄')] : [],
+    mutagenStars: yearly.mutagen, mutagenPlacements, signals,
+  }
+}
+
+export type ZiweiYearPlacement = ReturnType<typeof yearPlacement>
+export type ZiweiYearComparison = { standard: ZiweiYearPlacement; apparent: ZiweiYearPlacement | null }
+
+export function ziweiBirthChartReader(clocks: BirthClockComparison, gender: Gender) {
+  assertFateLabZiweiConfig()
+  const standard = ziweiChart(clocks.standard, gender)
+  const solar = clocks.status === 'available' ? clocks.apparent : null
+  const apparent = solar
+    ? solar.date === clocks.standard.date && timeIndex(solar.hour) === timeIndex(clocks.standard.hour)
+      ? standard : ziweiChart(solar, gender)
+    : null
+  const years = new Map<number, ZiweiYearComparison>()
+  return {
+    standard, apparent,
+    year(year: number): ZiweiYearComparison {
+      const cached = years.get(year)
+      if (cached) return cached
+      const civil = yearPlacement(standard, year)
+      const result = { standard: civil, apparent: apparent === standard ? civil : apparent ? yearPlacement(apparent, year) : null }
+      years.set(year, result)
+      return result
+    },
+  }
+}
+
+function displayPalaces(chart: ZiweiChart) {
+  return chart.palaces.map(palace => ({
     name: palace.name,
     heavenlyStem: palace.heavenlyStem,
     earthlyBranch: palace.earthlyBranch,
@@ -67,35 +127,21 @@ export function calcZiwei(year: number, month: number, day: number, hour: number
     minorStars: palace.minorStars.map(star => star.name),
     decadal: palace.decadal,
   }))
-  const annual = Array.from({ length: 43 }, (_, offset) => {
-    const targetYear = year + 18 + offset
-    const horoscope = chart.horoscope(`${targetYear}-${month}-${day}`, timeIndex(hour))
-    const yearly = horoscope.yearly
-    // yearly.index is the position where the yearly Life Palace lands in the
-    // natal chart. yearly.palaceNames[yearly.index] is always "命宮", so using
-    // it here made every year look like a Life-Palace year.
-    const annualLifePalace = String(chart.palaces[yearly.index]?.name ?? '').replace('祿', '禄')
-    const activePalaces = annualLifePalace ? [annualLifePalace] : []
-    const palace = annualLifePalace.replace(/宮$/, '')
-    const signals: string[] = []
-    if (palace === '官禄' || palace === '財帛') signals.push('practicality', 'responsibility')
-    if (palace === '夫妻') signals.push('harmony', 'stability')
-    if (palace === '命') signals.push('initiative', 'transformation')
-    if (palace === '遷移') signals.push('transformation', 'exploration')
-    if (palace === '田宅') signals.push('stability', 'transformation')
-    const mutagenNames = ['化禄', '化権', '化科', '化忌'] as const
-    const mutagenPlacements = yearly.mutagen.map((starName, index) => {
-      const owners = chart.palaces.filter(candidate => [...candidate.majorStars, ...candidate.minorStars].some(star => star.name === starName))
-      const owner = owners.length === 1 ? owners[0] : undefined
-      return { mutagen: mutagenNames[index]!, star: starName, palace: String(owner?.name ?? '').replace('祿', '禄').replace(/宮$/, '') }
-    })
-    return { year: targetYear, heavenlyStem: yearly.heavenlyStem, earthlyBranch: yearly.earthlyBranch, activePalaces, mutagenStars: yearly.mutagen, mutagenPlacements, signals: [...new Set(signals)] }
-  })
+}
 
+export function calcZiwei(year: number, month: number, day: number, hour: number | undefined, gender: Gender, birthplace?: string, minute = 0) {
+  const clocks = compareBirthClocks(year, month, day, hour, minute, birthplace)
+  if (!clocks) {
+    return { available: false as const, birthplace: birthplace || '未選択', reason: '紫微斗数は出生時刻が必要なため算出できません。' }
+  }
+  const reader = ziweiBirthChartReader(clocks, gender)
+  const chart = reader.standard
+  const annual = Array.from({ length: 43 }, (_, offset) => reader.year(year + 18 + offset))
   return {
     available: true as const,
     birthplace: birthplace || '未選択',
-    standardTimeNote: '日本標準時（JST）の出生時刻で排盤',
+    standardTimeNote: '日本標準時（JST）の比較盤',
+    primaryConvention: reader.apparent ? 'apparent-solar' as const : 'jst' as const,
     solarDate: chart.solarDate,
     lunarDate: chart.lunarDate,
     time: chart.time,
@@ -105,6 +151,10 @@ export function calcZiwei(year: number, month: number, day: number, hour: number
     body: chart.body,
     earthlyBranchOfSoulPalace: chart.earthlyBranchOfSoulPalace,
     earthlyBranchOfBodyPalace: chart.earthlyBranchOfBodyPalace,
-    palaces, annual,
+    clocks, palaces: displayPalaces(chart), annual: annual.map(entry => entry.standard),
+    apparentSolar: reader.apparent && clocks.apparent ? {
+      clock: clocks.apparent, soul: reader.apparent.earthlyBranchOfSoulPalace, palaces: displayPalaces(reader.apparent),
+      annual: annual.flatMap(entry => entry.apparent ?? []),
+    } : null,
   }
 }

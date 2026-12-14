@@ -27,14 +27,15 @@ export function validateMeetingYear(value:unknown,minYear:number,referenceYear=j
   if(typeof value!=='number'||!Number.isInteger(value)||value<Math.max(1000,minYear)||value>referenceYear)throw new Error('INVALID_MEETING_YEAR')
   return value
 }
-export function snapshotTimeline(snapshot:ReturnType<typeof coupleSnapshot>,meetingYear:number|null,lifeEvents:LifeEvent[] = []) {
+export function snapshotTimeline(snapshot:ReturnType<typeof coupleSnapshot>,meetingYear:number|null,lifeEvents:LifeEvent[] = [], partnerEvents:LifeEvent[] = []) {
   const relationshipType=typeof snapshot.relationshipType==='string'?snapshot.relationshipType:undefined
   const relationshipLabel=typeof snapshot.relationshipLabel==='string'?snapshot.relationshipLabel:undefined
-  if(process.env.COUPLE_TIMELINE_ENGINE?.trim()==='v3') return {...buildCoupleTimelineV3({self:{...snapshot.a,birthTime:snapshot.a.birthTime??undefined,lifeEvents},partner:{...snapshot.b,birthTime:snapshot.b.birthTime??undefined},relationshipLabel,meetingYear,referenceYear:japanDateParts().year}),minMeetingYear:snapshot.minMeetingYear}
+  if(process.env.COUPLE_TIMELINE_ENGINE?.trim()==='v3') return {...buildCoupleTimelineV3({self:{...snapshot.a,birthTime:snapshot.a.birthTime??undefined,lifeEvents,partnerEvents},partner:{...snapshot.b,birthTime:snapshot.b.birthTime??undefined},relationshipLabel,meetingYear,referenceYear:japanDateParts().year}),minMeetingYear:snapshot.minMeetingYear}
   const result=buildFromBirths(snapshot.a,snapshot.b,meetingYear,undefined,undefined,{relationshipType,relationshipLabel})
   const isFormer=relationshipLabel==='復縁希望'||relationshipLabel==='元恋人'
+  const breakupYear=partnerEvents.find(event=>event.kind==='breakup')?.year??null
   return {...result,minMeetingYear:snapshot.minMeetingYear,
-    relationshipContext:{label:relationshipLabel??null,source:'saved_reading_input',breakupYear:null,
-      note:isFormer?'この鑑定に入力された関係は、別れた状態です。過去の壁タグは年ごとの材料から表示しています。別れた年や原因は入力されていません。':null},
+    relationshipContext:{label:relationshipLabel??null,source:'saved_reading_input',breakupYear,
+      note:isFormer&&breakupYear===null?'この鑑定に入力された関係は、別れた状態です。過去の壁タグは年ごとの材料から表示しています。別れた年や原因は入力されていません。':null},
     entries:result.entries.map(({reading,...entry})=>entry)}
 }

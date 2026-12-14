@@ -135,7 +135,7 @@ export function buildFixtureReportInput(fixture: BirthFixture, today = new Date(
   const sanmei = calcSanmei(shichu.day.stemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays)
   const expanded = calcExpandedDivination(shichu)
   const sukuyo = getSukuyo(year, month, day)
-  const honmei = calcHonmeiStar(year, month, day)
+  const honmei = calcHonmeiStar(year, month, day, birthHour, birthMinute)
   const kyuseiProfile = calcKyuseiProfile(year, month, day, birthHour, birthMinute)
 
   return {

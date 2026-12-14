@@ -8,7 +8,7 @@
 import { workContextFor } from './workContext.js'
 import { readFileSync } from 'node:fs'
 import type { ReportCardEvidence } from '../../reportCards.js'
-import { branchRelations, decideYear, type BranchRelation, type TimelineContext, type YearDecision } from './signals.js'
+import { annualBranchRelations, decideYear, type BranchRelation, type TimelineContext, type YearDecision } from './signals.js'
 import { pillars } from '../annual3600/engine.js'
 import { cycleIndex } from '../annual3600/catalog.js'
 
@@ -78,7 +78,7 @@ function palaceHits(ctx: TimelineContext, year: number) {
   for (const col of COLUMNS) {
     const p = ctx.natal.natal[col]
     if (!p) continue
-    const rels = branchRelations(p[1], branch)
+    const rels = annualBranchRelations(ctx, year, p[1], branch)
     const rel = PRIORITY.find(r => rels.includes(r))
     if (!rel) continue
     const kind = KIND[rel]!

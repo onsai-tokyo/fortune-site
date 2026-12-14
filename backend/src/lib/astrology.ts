@@ -1,31 +1,12 @@
+import { resolveCapital } from './japanBirthplace.js'
+export { resolveCapital } from './japanBirthplace.js'
 import type * as AstronomyTypes from 'astronomy-engine'
 import { Astronomy } from './astronomyEngineAdapter.js'
+import { westernNatal, type WesternHouses } from './westernSky.js'
+import { westernTransitsForYear, type WesternTransit } from './westernTransits.js'
 
 const SIGNS = ['牡羊座', '牡牛座', '双子座', '蟹座', '獅子座', '乙女座', '天秤座', '蠍座', '射手座', '山羊座', '水瓶座', '魚座']
 const NAKSHATRAS = ['アシュヴィニー', 'バラニー', 'クリッティカー', 'ローヒニー', 'ムリガシーラ', 'アールドラー', 'プナルヴァス', 'プシャ', 'アーシュレーシャ', 'マガー', 'プールヴァ・パールグニー', 'ウッタラ・パールグニー', 'ハスタ', 'チトラー', 'スヴァーティ', 'ヴィシャーカー', 'アヌラーダー', 'ジェーシュタ', 'ムーラ', 'プールヴァ・アーシャーダー', 'ウッタラ・アーシャーダー', 'シュラヴァナ', 'ダニシュター', 'シャタビシャー', 'プールヴァ・バードラパダー', 'ウッタラ・バードラパダー', 'レーヴァティー']
-
-const CAPITALS: Record<string, [number, number]> = {
-  北海道: [43.06, 141.35], 青森県: [40.82, 140.74], 岩手県: [39.70, 141.15], 宮城県: [38.27, 140.87], 秋田県: [39.72, 140.10], 山形県: [38.24, 140.36], 福島県: [37.75, 140.47],
-  茨城県: [36.34, 140.45], 栃木県: [36.57, 139.88], 群馬県: [36.39, 139.06], 埼玉県: [35.86, 139.65], 千葉県: [35.61, 140.12], 東京都: [35.68, 139.77], 神奈川県: [35.45, 139.64],
-  新潟県: [37.90, 139.02], 富山県: [36.70, 137.21], 石川県: [36.59, 136.63], 福井県: [36.07, 136.22], 山梨県: [35.66, 138.57], 長野県: [36.65, 138.18], 岐阜県: [35.39, 136.72], 静岡県: [34.98, 138.38], 愛知県: [35.18, 136.91],
-  三重県: [34.73, 136.51], 滋賀県: [35.00, 135.87], 京都府: [35.02, 135.76], 大阪府: [34.69, 135.52], 兵庫県: [34.69, 135.18], 奈良県: [34.69, 135.83], 和歌山県: [34.23, 135.17],
-  鳥取県: [35.50, 134.24], 島根県: [35.47, 133.05], 岡山県: [34.66, 133.93], 広島県: [34.40, 132.46], 山口県: [34.19, 131.47], 徳島県: [34.07, 134.56], 香川県: [34.34, 134.05], 愛媛県: [33.84, 132.77], 高知県: [33.56, 133.53],
-  福岡県: [33.59, 130.40], 佐賀県: [33.25, 130.30], 長崎県: [32.75, 129.88], 熊本県: [32.79, 130.74], 大分県: [33.24, 131.61], 宮崎県: [31.91, 131.42], 鹿児島県: [31.56, 130.56], 沖縄県: [26.21, 127.68],
-}
-
-export function resolveCapital(birthplace?: string): { name: string; coordinates: [number, number] } | null {
-  const normalized = birthplace?.trim().replace(/[\s　]+/g, '')
-  if (!normalized) return null
-  const name = Object.keys(CAPITALS).find(candidate => {
-    if (normalized === candidate) return true
-    if (!normalized.startsWith(candidate)) return false
-    // 都道府県名を含む否定文・説明文を住所と誤認しない。後続に市区町村郡がある住所だけを許可する。
-    const locality = normalized.slice(candidate.length)
-    if (/(?:ではない|でない|じゃない|以外|不明|未定|付近|近く|出生|在住)|[,，。]/.test(locality)) return false
-    return /^[一-龯々ヶヵぁ-んァ-ヶー]+(?:市|区|町|村|郡)/.test(locality)
-  })
-  return name ? { name, coordinates: CAPITALS[name]! } : null
-}
 
 const PLANETS: Array<[string, AstronomyTypes.Body]> = [
   ['太陽', Astronomy.Body.Sun], ['月', Astronomy.Body.Moon], ['水星', Astronomy.Body.Mercury], ['金星', Astronomy.Body.Venus], ['火星', Astronomy.Body.Mars], ['木星', Astronomy.Body.Jupiter], ['土星', Astronomy.Body.Saturn], ['天王星', Astronomy.Body.Uranus], ['海王星', Astronomy.Body.Neptune], ['冥王星', Astronomy.Body.Pluto],
@@ -60,9 +41,10 @@ export interface AstrologyProfile {
   anglesAvailable?: boolean
   reason?: string
   method: string
-  western?: { ascendant?: ReturnType<typeof zodiac>; midheaven?: ReturnType<typeof zodiac>; planets: Array<{ name: string; longitude: number; sign: string; degree: number; retrograde: boolean }>; aspects: string[] }
+  western?: { ascendant?: ReturnType<typeof zodiac>; midheaven?: ReturnType<typeof zodiac>; descendant?: ReturnType<typeof zodiac>; nadir?: ReturnType<typeof zodiac>; houses?: WesternHouses; planets: Array<{ name: string; longitude: number; sign: string; degree: number; retrograde: boolean; house?: number }>; aspects: string[] }
   vedic?: { ayanamsha: number; ascendant?: ReturnType<typeof zodiac>; midheaven?: ReturnType<typeof zodiac>; planets: Array<{ name: string; longitude: number; sign: string; degree: number; retrograde: boolean }>; moonNakshatra: string; moonPada: number }
   annual?: Array<{ year: number; western: string[]; westernAspects: WesternAnnualAspect[]; vedic: string[]; dashaLord: string; signals: string[]; months: Array<{ month: number; signals: string[]; details: string[] }> }>
+  westernTransits?: Array<{ year: number; contacts: WesternTransit[] }>
 }
 
 export interface WesternAnnualAspect {
@@ -263,28 +245,25 @@ function annualAstrology(
   })
 }
 
-export function calcAstrology(year: number, month: number, day: number, hour: number | undefined, minute: number, birthplace?: string): AstrologyProfile {
+export function calcAstrology(year: number, month: number, day: number, hour: number | undefined, minute: number, birthplace?: string, transitYears?: readonly number[]): AstrologyProfile {
   if (hour === undefined) return { available: false, reason: '西洋・インド占星術のアセンダント算出には出生時刻が必要です。', method: '出生時刻なし' }
   const capital = resolveCapital(birthplace)
   const date = new Date(Date.UTC(year, month - 1, day, hour - 9, minute))
-  const previous = new Date(date.getTime() - 12 * 60 * 60 * 1000)
   const ayanamsha = lahiriAyanamsha(date)
-  const planets = PLANETS.map(([name, body]) => {
-    const tropicalLongitude = Astronomy.Ecliptic(Astronomy.GeoVector(body, date, true)).elon
-    const previousLongitude = Astronomy.Ecliptic(Astronomy.GeoVector(body, previous, true)).elon
-    return { name, longitude: tropicalLongitude, ...zodiac(tropicalLongitude), retrograde: signedDelta(tropicalLongitude, previousLongitude) < 0 }
-  })
+  const natal = westernNatal(date, capital?.coordinates)
+  const { planets, houses } = natal
   const [latitude, longitude] = capital?.coordinates ?? [undefined, undefined]
   const westernAsc = latitude === undefined || longitude === undefined ? undefined : tropicalAscendant(date, latitude, longitude)
   const westernMc = longitude === undefined ? undefined : tropicalMidheaven(date, longitude)
   const aspectAngles: Array<[number, string, number]> = [[0, 'コンジャンクション', 7], [60, 'セクスタイル', 5], [90, 'スクエア', 6], [120, 'トライン', 6], [180, 'オポジション', 7]]
   const aspects: string[] = []
-  for (let i = 0; i < planets.length; i++) for (let j = i + 1; j < planets.length; j++) {
-    const distance = Math.abs(signedDelta(planets[i].longitude, planets[j].longitude))
+  const points = [...planets, ...(houses ? [{ name: 'ASC', longitude: houses.asc }, { name: 'MC', longitude: houses.mc }] : [])]
+  for (let i = 0; i < planets.length; i++) for (let j = i + 1; j < points.length; j++) {
+    const distance = Math.abs(signedDelta(points[i].longitude, points[j].longitude))
     const aspect = aspectAngles.find(([angle, , orb]) => Math.abs(distance - angle) <= orb)
-    if (aspect) aspects.push(`${planets[i].name}と${planets[j].name}の${aspect[1]}（オーブ${Math.abs(distance - aspect[0]).toFixed(1)}°）`)
+    if (aspect) aspects.push(`${points[i].name}と${points[j].name}の${aspect[1]}（オーブ${Math.abs(distance - aspect[0]).toFixed(1)}°）`)
   }
-  const siderealPlanets = planets.map(planet => ({ ...planet, longitude: normalize(planet.longitude - ayanamsha), ...zodiac(planet.longitude - ayanamsha) }))
+  const siderealPlanets = planets.map(({ house, ...planet }) => ({ ...planet, longitude: normalize(planet.longitude - ayanamsha), ...zodiac(planet.longitude - ayanamsha) }))
   const siderealMoon = siderealPlanets.find(planet => planet.name === '月')!
   const nakshatraIndex = Math.floor(siderealMoon.longitude / (360 / 27))
   const moonPada = Math.floor((siderealMoon.longitude % (360 / 27)) / (360 / 108)) + 1
@@ -293,11 +272,13 @@ export function calcAstrology(year: number, month: number, day: number, hour: nu
     anglesAvailable: capital !== null,
     ...(capital ? {} : { reason: '出生地を都道府県へ解決できないため角度・ハウスのみ算出していません。' }),
     method: capital ? `出生地${capital.name}の都道府県庁代表座標・日本標準時（JST）` : '出生時刻による個人天体のみ・出生地未解決',
-    western: { ...(westernAsc === undefined ? {} : { ascendant: zodiac(westernAsc) }), ...(westernMc === undefined ? {} : { midheaven: zodiac(westernMc) }), planets, aspects: aspects.slice(0, 12) },
+    western: { ...(houses ? { ascendant: zodiac(houses.asc), midheaven: zodiac(houses.mc),
+      descendant: zodiac(houses.dsc), nadir: zodiac(houses.ic), houses } : {}), planets, aspects },
     vedic: { ayanamsha, ...(westernAsc === undefined ? {} : { ascendant: zodiac(westernAsc - ayanamsha) }), ...(westernMc === undefined ? {} : { midheaven: zodiac(westernMc - ayanamsha) }), planets: siderealPlanets, moonNakshatra: NAKSHATRAS[nakshatraIndex], moonPada },
     annual: annualAstrology(date, planets, siderealPlanets, ayanamsha, [
       ...(westernAsc === undefined ? [] : [{ name: 'ASC', longitude: westernAsc }, { name: 'DESC', longitude: normalize(westernAsc + 180) }]),
       ...(westernMc === undefined ? [] : [{ name: 'MC', longitude: westernMc }, { name: 'IC', longitude: normalize(westernMc + 180) }]),
     ], { year, month, day }),
+    ...(transitYears?.length ? { westernTransits: transitYears.map(year => ({ year, contacts: westernTransitsForYear(natal, year) })) } : {}),
   }
 }

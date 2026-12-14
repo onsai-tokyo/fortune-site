@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { calcAstrology } from '../astrology.js'
 import type { ReportInput } from '../deterministicReport.js'
 import type { ReportCard, StructuredReport } from '../reportCards.js'
 import { readingSnapshot } from '../readingRevision.js'
 import { previewRouter } from '../../routes/preview.js'
+import { webGuestRouter } from '../../routes/webGuest.js'
+import { japanDateParts } from '../japanDate.js'
 import { buildSelfReport, resolveSelfReportOptions, selfReportPipelineTag } from './buildSelfReport.js'
 import { reportContractViolations } from './contract.js'
 import { BIRTH_FIXTURES, buildFixtureReportInput } from './fixtures.js'
@@ -16,6 +19,8 @@ import {
   PERSONALITY_CARD_IDS, personalityFeatureTitle, PERSONALITY_LAYOUT_VERSION, PERSONALITY_VERSION, PERSONALITY_SPOUSE_VERSION, type PersonalitySection, type PersonalityReport,
 } from './personalityReport.js'
 import { storedReportFromCalculatedData } from './storedReport.js'
+import { birthShichuDetails, getSukuyo } from '../divination/index.js'
+import { calcZiwei } from '../ziwei.js'
 
 // These are editorial selectors, not claims that the optional birth fields
 // below calculate to the chosen day pillar or mansion.
@@ -30,6 +35,165 @@ const timingCard: ReportCard = {
   evidence: [{ family: 'test', system: 'test', detail: 'fixture' }],
 }
 function withTiming(report: StructuredReport): StructuredReport { return { ...report, cards: [...report.cards, timingCard] } }
+
+test('採用した真太陽時と比較用の標準時が配偶者・仕事・家庭の章に届く', () => {
+  const input = {
+    ...selectorInput('壬午', '心'),
+    birthDate: '1995-02-20', birthTime: '03:02', birthplace: '名古屋市', gender: 'female',
+    sukuyo: '心', ...birthShichuDetails(1995, 2, 20, 3, 2, '名古屋市'),
+    ziwei: calcZiwei(1995, 2, 20, 3, 'female', '名古屋市', 2),
+  }
+  const result = buildPersonalityStructuredReport(input)
+  const print = (id: string) => JSON.stringify(result.cards.find(card => card.id === 'personality-' + id))
+  assert.match(print('15'), /真太陽時の時柱辛丑・夫妻宮亥、主星は太陽.*標準時の時柱壬寅・夫妻宮戌、主星は武曲/)
+  assert.match(print('11'), /時柱辛丑、時干は正印/)
+  assert.match(print('10'), /子女宮戌に武曲.*子女宮酉に天同/)
+})
+
+test('出生図の根拠が恋の入口・仕事・友人の見出しに届く', () => {
+  const input = {
+    ...selectorInput('壬午', '心'),
+    birthDate: '1995-02-20', birthTime: '03:02', birthplace: '名古屋市', gender: 'female',
+    ...birthShichuDetails(1995, 2, 20, 3, 2, '名古屋市'),
+    astrology: calcAstrology(1995, 2, 20, 3, 2, '名古屋市'),
+    ziwei: calcZiwei(1995, 2, 20, 3, 'female', '名古屋市', 2),
+  }
+  const report = buildPersonalityStructuredReport(input)
+  const card = (item: string) => report.cards.find(card => card.id === 'personality-' + item)!
+  assert.match(card('04').title, /期待.*自分で決める/)
+  assert.match(card('07').title, /価値観.*意見/)
+  assert.match(card('08').title, /会話のテンポ/)
+  assert.match(card('09').title, /約束したことを実行/)
+  assert.equal(card('09').evidence.filter(e => e.detail.includes('月と海王星')).length, 1)
+  assert.match(card('11').title, /要望.*仕様/)
+  assert.match(card('08').evidence.map(e => e.detail).join(''), /双子座.*水星が水瓶座・第2室/)
+  assert.match(card('10').sections![0].body, /父の期待.*母や家族の雰囲気/)
+  assert.match(card('14').sections![0].body, /受託、講座、相談、制作.*在庫・固定費・共同資金/s)
+  assert.match(card('15').sections![0].body, /仕事を介した紹介/)
+  assert.match(card('15').sections![0].body, /人前で説明.*技術、管理/s)
+  assert.deepEqual(reportContractViolations(withTiming(report)), [])
+
+  const dateOnly = buildPersonalityStructuredReport({ ...input, birthTime: undefined })
+  assert.ok(dateOnly.cards.every(card => card.evidence.every(e =>
+    e.system !== '西洋占星術' && e.system !== '紫微斗数' && !e.detail.includes('時柱'))))
+})
+
+test('対人軸が同じでも支配星の部屋で恋の入口が変わり、西洋の仕事の根拠が本文に届く', () => {
+  const calculate = (hour: number, birthplace: string) => buildPersonalityStructuredReport({
+    ...selectorInput(),
+    birthDate: '1961-06-22', birthTime: `${hour}:20`, birthplace, gender: 'male',
+    sukuyo: getSukuyo(1961, 6, 22),
+    ...birthShichuDetails(1961, 6, 22, hour, 20, birthplace),
+    astrology: calcAstrology(1961, 6, 22, hour, 20, birthplace),
+  })
+  const both = [calculate(15, '沖縄県'), calculate(16, '沖縄県')]
+  const [a, b] = both.map(report => report.cards.find(card => card.id === 'personality-08')!)
+  assert.equal(a.title, b.title)
+  assert.match(a.evidence.map(e => e.detail).join(''), /軸が牡牛座.*金星が牡牛座・第7室/u)
+  assert.match(b.evidence.map(e => e.detail).join(''), /軸が牡牛座.*金星が牡牛座・第6室/u)
+  assert.match(a.sections![0].body.split('\n\n')[0], /一対一で予定や希望/u)
+  assert.match(b.sections![0].body.split('\n\n')[0], /同じ用事で何度か顔を合わせる/u)
+
+  const work = both[0].cards.find(card => card.id === 'personality-11')!
+  assert.match(work.evidence.map(e => e.detail).join(''), /MC）が獅子座.*太陽.*第8室/u)
+  assert.match(work.sections![0].body.split('\n\n')[1], /共同で使う費用や情報/u)
+
+  const unknownPlace = calculate(16, '')
+  for (const id of ['personality-08', 'personality-11']) {
+    const card = unknownPlace.cards.find(card => card.id === id)!
+    assert.ok(card.evidence.some(e => e.family === 'personality-chart-context' && e.system === '四柱推命'))
+    assert.ok(card.evidence.every(e => e.system !== '西洋占星術'))
+  }
+  for (const report of [...both, unknownPlace]) assert.deepEqual(reportContractViolations(withTiming(report)), [])
+})
+
+test('日付だけでも月支で読み分け、節入り当日は確定する柱だけを根拠にする', () => {
+  function calculate(y: number, m: number, d: number) {
+    const input = {
+      ...selectorInput(), ...birthShichuDetails(y, m, d), sukuyo: getSukuyo(y, m, d), gender: 'female',
+    }
+    return { input, report: buildPersonalityStructuredReport(input) }
+  }
+  const sameSelectors = [calculate(1995, 2, 20), calculate(1985, 12, 9)]
+  for (const { input } of sameSelectors) {
+    assert.equal(input.shichuDay, '壬午')
+    assert.equal(input.sukuyo, '心')
+  }
+  for (const id of ['personality-01', 'personality-02', 'personality-07', 'personality-08', 'personality-11', 'personality-13']) {
+    const [a, b] = sameSelectors.map(({ report }) => report.cards.find(card => card.id === id)!)
+    assert.notEqual(a.sections![0].body, b.sections![0].body)
+    assert.ok([a, b].every(card => card.evidence.every(e => e.system !== '西洋占星術')))
+  }
+  const { report: boundary } = calculate(2026, 2, 4)
+  const love = boundary.cards.find(card => card.id === 'personality-08')!
+  assert.match(love.evidence.filter(e => e.family === 'personality-chart-context').map(e => e.detail).join(''), /日柱/u)
+  assert.ok(love.evidence.every(e => !e.detail.includes('月柱')))
+  const work = boundary.cards.find(card => card.id === 'personality-11')!
+  assert.ok(work.evidence.every(e => e.family !== 'personality-chart-context'))
+  for (const item of ['01', '02', '03', '04', '05', '07', '10', '13', '14']) {
+    const card = boundary.cards.find(card => card.id === `personality-${item}`)!
+    const chartEvidence = card.evidence.filter(e => e.family === 'personality-chart-context')
+    assert.ok(chartEvidence.length > 0 && chartEvidence.every(e => /日柱|日支/u.test(e.detail) && !e.detail.includes('月柱')), card.id)
+  }
+  assert.deepEqual(reportContractViolations(withTiming(boundary)), [])
+  const { report: noTime } = calculate(1961, 6, 22)
+  const relationship = noTime.cards.find(card => card.id === 'personality-09')!
+  assert.match(relationship.title, /二人で気負わず続けられる予定/u)
+  assert.ok(relationship.evidence.some(e => e.family === 'personality-chart-context' && e.detail.includes('日柱丙戌')))
+  assert.ok(!relationship.sections![0].body.includes('重く受け取られます'))
+})
+
+test('同じ日でも水星の部屋が変わると考え方と友人の場面が変わる', () => {
+  const calculate = (hour: number) => buildPersonalityStructuredReport({
+    ...selectorInput(), birthDate: '1961-06-22', birthTime: `${hour}:20`, birthplace: '沖縄県', gender: 'male',
+    ...birthShichuDetails(1961, 6, 22, hour, 20, '沖縄県'), sukuyo: getSukuyo(1961, 6, 22),
+    astrology: calcAstrology(1961, 6, 22, hour, 20, '沖縄県'),
+  })
+  const [early, late] = [calculate(15), calculate(16)]
+  const card = (report: PersonalityReport, item: string) => report.cards.find(c => c.id === `personality-${item}`)!
+  for (const [item, sceneEarly, sceneLate] of [
+    ['02', /異なる経験や考え方/u, /共同で使う費用や情報/u],
+    ['07', /違う環境で得た経験/u, /共同で任されたこと/u],
+  ] as const) {
+    const [first, second] = [card(early, item), card(late, item)]
+    assert.match(first.title, sceneEarly)
+    assert.match(second.title, sceneLate)
+    assert.ok(first.evidence.some(e => e.detail.includes('水星') && e.detail.includes('第9室')))
+    assert.ok(second.evidence.some(e => e.detail.includes('水星') && e.detail.includes('第8室')))
+  }
+  for (const [item, placement] of [
+    ['03', '第3室'], ['04', '月が天秤座'], ['05', '月が天秤座'], ['06', 'アセンダントは蠍座'],
+    ['10', '第4室'], ['12', '月干'], ['13', '第6室'], ['14', '日支'],
+  ]) {
+    assert.ok(card(early, item).evidence.some(e => e.family === 'personality-chart-context' && e.detail.includes(placement)), item)
+  }
+  for (const report of [early, late]) assert.deepEqual(reportContractViolations(withTiming(report)), [])
+})
+
+test('the same natal day and mansion keep the editorial base and vary the timed chart context', () => {
+  const forTime = (hour: number, minute: number) => buildPersonalityStructuredReport({
+    ...selectorInput('壬午', '心'),
+    birthDate: '1995-02-20', birthTime: `0${hour}:${String(minute).padStart(2, '0')}`,
+    gender: 'female', birthplace: '名古屋市',
+    fourPillars: birthShichuDetails(1995, 2, 20, hour, minute).fourPillars,
+    ziwei: calcZiwei(1995, 2, 20, hour, 'female', '名古屋市'),
+  })
+  const early = forTime(2, 55), normal = forTime(3, 2)
+  const section = (report: PersonalityReport, id: string) =>
+    report.cards.find(card => card.id === id)!.sections![0] as PersonalitySection
+  const paragraphs = (value: PersonalitySection, supplemental: boolean) =>
+    value.body.split('\n\n').filter((_, i) => (value.personality.paragraphs[i].kind === 'birth_chart_context') === supplemental)
+  for (const id of ['personality-09', 'personality-11', 'personality-15']) {
+    assert.deepEqual(paragraphs(section(early, id), false), paragraphs(section(normal, id), false))
+  }
+  assert.match(paragraphs(section(normal, 'personality-11'), true).join(''), /要望.*仕様/)
+  assert.equal(paragraphs(section(normal, 'personality-11'), true).length, 2)
+  assert.equal(paragraphs(section(early, 'personality-11'), true).length, 1)
+  assert.match(paragraphs(section(normal, 'personality-09'), true).join(''), /家事・お金・ひとりの時間/)
+  assert.ok(section(early, 'personality-15').evidence.some(e => e.detail.includes('夫妻宮亥') && e.detail.includes('太陽')))
+  assert.ok(section(normal, 'personality-15').evidence.some(e => e.detail.includes('夫妻宮戌') && e.detail.includes('武曲')))
+  assert.deepEqual(reportContractViolations(withTiming(normal)), [])
+})
 
 test('personality is explicitly selected and asset/layout versions separate its pipeline identity', () => {
   assert.equal(resolveSelfReportOptions({}).narrativeEngine, 'blocks')
@@ -287,6 +451,35 @@ class ResponseStub extends EventEmitter {
   write(text: string) { this.text += text; return true }
   end(text = '') { this.text += text; this.writableEnded = true }
 }
+
+test('公開Webのゲスト鑑定で本人の読みと将来10年の年表が同じ出生データから出る', async () => {
+  const names = ['NARRATIVE_ENGINE', 'ANNUAL_READING_ENGINE'] as const
+  const previous = names.map(name => process.env[name])
+  process.env.NARRATIVE_ENGINE = 'personality'
+  process.env.ANNUAL_READING_ENGINE = 'timeline3'
+  try {
+    const handler = webGuestRouter.stack.find(layer => layer.route?.path === '/self')!.route!.stack.at(-1)!.handle
+    const response = new ResponseStub()
+    await handler({
+      header: () => undefined, headers: {}, query: {},
+      body: { birthDate: '1995-02-20', birthTime: '03:02', birthplace: '名古屋市', gender: 'female' },
+    } as any, response as any, () => assert.fail('Unexpected next handler'))
+    assert.equal(response.statusCode, 200)
+    const { cards, timingCards } = response.body as { cards: ReportCard[]; timingCards: ReportCard[] }
+    assert.match(cards.find(c => c.id === 'personality-11')!.title, /要望.*仕様/u)
+    assert.match(cards.find(c => c.id === 'personality-08')!.title, /会話のテンポ/u)
+    assert.ok(cards.find(c => c.id === 'personality-15')!.evidence.some(e => e.detail.includes('辛丑') && e.detail.includes('壬寅')))
+    const year = japanDateParts().year
+    assert.equal(timingCards.at(-1)?.id, `turning-year-${year + 10}`)
+    assert.ok(timingCards.some(c => c.id === 'turning-year-1999' && c.title.includes('家族')))
+    assert.equal(new Set(timingCards.map(c => c.id)).size, timingCards.length)
+  } finally {
+    names.forEach((name, index) => {
+      if (previous[index] === undefined) delete process.env[name]
+      else process.env[name] = previous[index]
+    })
+  }
+})
 
 test('generate route keeps 15 item cards in order with a work concern and AI enabled, without an external call', async () => {
   const names = ['NARRATIVE_ENGINE', 'FACT_PIPELINE', 'AI_REPORT_ENABLED', 'DETERMINISTIC_SCOPE'] as const

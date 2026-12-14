@@ -51,7 +51,7 @@ export function buildAllYears(input:TimelineInput & {dayA:string;dayB:string;man
 }
 export function buildFromBirths(a:BirthInput,b:BirthInput,meetingYear:unknown,referenceYear=japanDateParts().year,endYear?:number,context:Pick<YearEditorialContext,'relationshipType'|'relationshipLabel'>={}) {
   const ma=birthMaterials(a),mb=birthMaterials(b)
-  const contexts=[a,b].map(annualContextOf),natals=contexts.map(natalContext)
+  const contexts=[a,b].map(annualContextOf),natals=contexts.map(input=>natalContext(input))
   const personal=(year:number)=>contexts.map((input,i)=>{
     if(year<1952||year>2100||!natals[i])return {marriage:'unknown',encounter:'unknown',references:[]} as IndividualCandidates
     const r=annualReading(input,year,natals[i])!

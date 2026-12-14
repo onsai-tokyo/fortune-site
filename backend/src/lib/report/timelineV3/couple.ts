@@ -6,17 +6,20 @@
  */
 import { readFileSync } from 'node:fs'
 import type { ReportCard, ReportCardEvidence, ReportSection } from '../../reportCards.js'
+import { relationshipCardEvidence } from '../../divination/relationshipEvidence.js'
 import { candidate, type TimelineTag } from '../timelineTags.js'
 import { timelineLayout } from '../coupleAllYears/timeline.js'
-import { decideYear, timelineContext, toneOf, setPairToneResolver, type StageTone, type PartnerKind, yearSignals, tenGod, movementQuality, type TimelineContext, type TimelineV3Input, type YearSignals } from './signals.js'
+import { decideYear, timelineContext, toneOf, setPairToneResolver, type StageTone, type PartnerKind, yearSignals, tenGod, movementQuality, relationshipProgressScore, type TimelineContext, type TimelineV3Input, type YearSignals } from './signals.js'
 import { composeYear, parts, pickPossibilities, pastizeAll, toSimpleCard, type TimelineStyle } from './compose.js'
 import { eventParts } from './events.js'
+import { relationshipPeriod } from './eventKinds.js'
 import { formatMonth } from './vedic.js'
 import { decadeInfo, depthParts, keepForTense, timingParagraph, yearTone } from './depth.js'
 import { areaParts } from './areas.js'
 import { TIMELINE_V3_VERSION } from './version.js'
 import { personalLines } from './personal.js'
 import { pairLifeLines, eventTimeline } from './lifeline.js'
+import { extendedYearEvidence } from './extendedEvidence.js'
 
 let PP: any
 export function pairParts(): any {
@@ -40,26 +43,28 @@ export interface PairDecision {
   theme: PairTheme; strength: 'quiet' | 'active' | 'major'
   relSelf: number; relPartner: number; marriage: boolean; meeting: boolean
   chapterSelf: boolean; chapterPartner: boolean
-  /** v2.16: years since the meeting (partnered / engaged, 1–4) or since the marriage from your 年表 (3–7) */
+  /** Years since an explicitly recorded start (1–4) or marriage (3–7). */
   stage: { kind: 'dating' | 'married'; k: number } | null
 }
 
 export function pairStage(a: TimelineContext, status: PairStatus, year: number, meetingYear: number | null): PairDecision['stage'] {
-  if (meetingYear === null || !['partnered', 'engaged', 'married', 'crush', 'former'].includes(status)) return null
-  const evs = (a.input.lifeEvents ?? []).filter(e => e.year >= meetingYear && e.year < year && ['marriage', 'divorce', 'breakup'].includes(e.kind))
-  const last = evs.at(-1)
-  if (last?.kind === 'marriage') { const k = year - last.year; return k >= 3 && k <= 7 ? { kind: 'married', k } : null }
-  if (last) return null
-  // v2.23: a married couple without a recorded marriage, crush and former couples also count the years from the meeting
-  // (the window is the same; only the wording differs by label)
-  const k = year - meetingYear
-  return k >= 1 && k <= 4 ? { kind: 'dating', k } : null
+  if (!['partnered', 'engaged', 'married'].includes(status)) return null
+  const events = (a.input.partnerEvents ?? []).filter(event => meetingYear === null || event.year >= meetingYear)
+  const period = relationshipPeriod(events, year)
+  if (!period) return null
+  const k = year - period.since
+  if (period.kind === 'married' && k >= 3 && k <= 7) return { kind: 'married', k }
+  if (period.kind === 'dating' && status !== 'married' && k >= 1 && k <= 4) return { kind: 'dating', k }
+  return null
 }
 
 export function pairBase(a: TimelineContext, b: TimelineContext, status: PairStatus, year: number, meetingYear: number | null): { d: PairDecision; sa: YearSignals; sb: YearSignals } {
   const sa = yearSignals(a, year), sb = yearSignals(b, year)
   const relSelf = sa.relationship.score, relPartner = sb.relationship.score
-  const trust = decideYear(a, year).theme === 'trust' || decideYear(b, year).theme === 'trust'
+  const progressSelf = relationshipProgressScore(sa.relationship.hits), progressPartner = relationshipProgressScore(sb.relationship.hits)
+  const onlyReview = relSelf > 0 && relPartner > 0
+    && [...sa.relationship.hits, ...sb.relationship.hits].every(hit => hit.id === 'TL3-R2')
+  const trust = onlyReview || decideYear(a, year).theme === 'trust' || decideYear(b, year).theme === 'trust'
   let theme: PairTheme
   if (!romantic(status)) theme = 'friend'
   else if (trust) theme = 'trust'
@@ -73,7 +78,12 @@ export function pairBase(a: TimelineContext, b: TimelineContext, status: PairSta
   if (theme === 'quiet' && stage && !(status === 'married' && stage.kind === 'dating') && (relSelf >= 1 || relPartner >= 1)) theme = relSelf >= 1 && relPartner >= 1 ? 'both' : relSelf >= relPartner ? 'self' : 'partner'
   const strength = theme === 'both' || (theme === 'trust' && Math.max(relSelf, relPartner) >= 4) ? 'major' : theme === 'quiet' || theme === 'friend' ? 'quiet' : 'active'
   const adults = sa.age >= 18 && sb.age >= 18
-  const marriage = year !== meetingYear && adults && (status === 'partnered' || status === 'engaged') && stage?.kind !== 'married' && (theme === 'both' || ((theme === 'self' || theme === 'partner') && relSelf + relPartner >= (stage?.kind === 'dating' ? 3 : 5)))
+  const period = relationshipPeriod((a.input.partnerEvents ?? []).filter(event => meetingYear === null || event.year >= meetingYear), year + 1)
+  const eligible = adults && (status === 'partnered' || status === 'engaged')
+    && (meetingYear === null || year > meetingYear) && (!period || period.kind === 'dating')
+  const moves = theme === 'both' || theme === 'self' || theme === 'partner'
+  const progress = (progressSelf >= 2 && progressPartner >= 2) || progressSelf + progressPartner >= (stage?.kind === 'dating' ? 3 : 5)
+  const marriage = eligible && moves && progress && (sa.relationship.formalization || sb.relationship.formalization)
   return { d: { theme, strength, relSelf, relPartner, marriage, meeting: year === meetingYear, chapterSelf: sa.chapterStarts.length > 0, chapterPartner: sb.chapterStarts.length > 0, stage }, sa, sb }
 }
 
@@ -88,12 +98,12 @@ export function decidePairYear(a: TimelineContext, b: TimelineContext, status: P
 }
 
 /** v2.20: each person's context for the pair view — the relationship status of the pair and the meeting year as partnerSince. */
-export function pairContexts(self: TimelineV3Input, partner: TimelineV3Input, status: PairStatus, meetingYear: number | null): [TimelineContext | null, TimelineContext | null] {
+export function pairContexts(self: TimelineV3Input, partner: TimelineV3Input, status: PairStatus, meetingYear: number | null, referenceYear = 2100): [TimelineContext | null, TimelineContext | null] {
   const st: TimelineV3Input['relationshipStatus'] = status === 'partnered' || status === 'engaged' ? 'partnered' : status === 'married' ? 'married' : status === 'crush' || status === 'former' ? 'single' : undefined
   // v2.23: every romantic label carries the meeting year with its kind (wording only); friend / family do not
   const kind: PartnerKind | undefined = status === 'partnered' || status === 'engaged' ? 'partnered' : status === 'crush' ? 'crush' : status === 'former' ? 'former' : status === 'married' ? 'married' : undefined
   const since = kind && meetingYear !== null ? meetingYear : undefined
-  const mk = (x: TimelineV3Input) => timelineContext({ ...x, ...(st ? { relationshipStatus: st } : {}), ...(since !== undefined ? { partnerSince: since, partnerKind: kind } : {}) })
+  const mk = (x: TimelineV3Input) => timelineContext({ ...x, lifeEvents: x.partnerEvents, ...(st ? { relationshipStatus: st } : {}), ...(since !== undefined ? { partnerSince: since, partnerKind: kind } : {}) }, referenceYear)
   return [mk(self), mk(partner)]
 }
 
@@ -101,7 +111,7 @@ export function pairContexts(self: TimelineV3Input, partner: TimelineV3Input, st
 export function pairTone(a: TimelineContext, b: TimelineContext, status: PairStatus, year: number, meetingYear: number | null): StageTone {
   const { d, sa, sb } = decidePairYear(a, b, status, year, meetingYear)
   const movingHits = d.theme === 'both' ? [...sa.relationship.hits, ...sb.relationship.hits] : d.theme === 'self' ? sa.relationship.hits : d.theme === 'partner' ? sb.relationship.hits : []
-  const quality = !movingHits.length ? null : d.strength === 'major' && !d.marriage ? 'mixed' : movementQuality(movingHits.map(h => h.id))
+  const quality = movementQuality(movingHits.map(h => h.id))
   return toneOf(movingHits.length ? 'moving' : d.theme === 'trust' ? 'trust' : 'quiet', quality, d.marriage, d.strength === 'major')
 }
 
@@ -117,8 +127,7 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   const apart = status === 'crush' || status === 'former'
   const A = Q.apart
   const movingHits = d.theme === 'both' ? [...sa.relationship.hits, ...sb.relationship.hits] : d.theme === 'self' ? sa.relationship.hits : d.theme === 'partner' ? sb.relationship.hits : []
-  // a major pair year (both moving) reads both ways unless it is a 婚期 year
-  const quality = !movingHits.length ? null : d.strength === 'major' && !d.marriage ? 'mixed' : movementQuality(movingHits.map(h => h.id))
+  const quality = movementQuality(movingHits.map(h => h.id))
   const leadSet = apart && (d.theme === 'quiet' || d.theme === 'trust') ? A.leads[d.theme] : Q.leads[d.theme]
   const tailSet = apart && (d.theme === 'quiet' || d.theme === 'trust') ? A.tails[d.theme] : Q.tails[d.theme]
 
@@ -166,7 +175,7 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   const formerPast = status === 'former' && past
   const together = ['partnered', 'engaged', 'married'].includes(status) && adultA && adultB
   const partnerSide = d.theme === 'partner' || (d.theme === 'trust' && decideYear(a, year).theme !== 'trust')
-  const ownLines = together ? (partnerSide ? composeYear(b, year, nowYear).relLines.map(x => x.replaceAll('あなた', '相手')) : composeYear(a, year, nowYear).relLines) : []
+  const ownLines = together ? (partnerSide ? composeYear(b, year, nowYear, false).relLines.map(x => x.replaceAll('あなた', '相手')) : composeYear(a, year, nowYear, false).relLines) : []
   if (d.meeting && romantic(status)) manifest.push(...pickPossibilities(Q.manifestations.meeting, year, strength, undefined, listSeen))
   else if (formerPast && (d.theme === 'trust' || d.theme === 'both' || d.theme === 'self' || d.theme === 'partner')) manifest.push(...pickPossibilities(P.manifestations[d.theme === 'trust' ? 'trust' : 'relationship'].unknown, year, strength))
   else if (d.theme === 'friend') manifest.push(...pickPossibilities(Q.manifestations.friend, year, 'active', undefined, listSeen))
@@ -196,7 +205,7 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   const SW = depthParts().pair.sway
   // v2.21: married couples only — divorce years gather in these years (1.77x), breakups of dating couples do not (0.89x, §1m)
   // v2.22: the evidence is for years inside the marriage, so with a 年表 marriage after the meeting, years up to it are left out
-  const wedYear = (a.input.lifeEvents ?? []).find(e => e.kind === 'marriage' && meetingYear !== null && e.year >= meetingYear)?.year
+  const wedYear = (a.input.partnerEvents ?? []).find(e => e.kind === 'marriage' && meetingYear !== null && e.year >= meetingYear)?.year
   // married couples: the meeting-year window is mostly before the wedding, so no 揺れやすい年 there (v2.23)
   const sway = status === 'married' && d.stage?.kind !== 'dating' && (moving || d.theme === 'trust') && !d.meeting && !d.marriage && !life?.inYear && !(wedYear !== undefined && year <= wedYear)
   let swaySeen = 0
@@ -204,16 +213,16 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   const swaySentence = sway ? SW.sentences[swaySeen % SW.sentences.length] : ''
   if (sway) flow.splice(1, 0, swaySentence)
   const STG = depthParts().stage
-  // v2.23: crush / former / married wording for the meeting-year window
+  // Relationship labels select advice. Recorded starts determine the dating window.
   const byLabel = status === 'crush' || status === 'former' || status === 'married' ? status : null
   // v2.24: the window line and the 2〜3年目 hint follow the two people's fortune that year (進む・見直す・両方・穏やか)
   const tone = pairTone(a, b, status, year, meetingYear)
-  const pairStageLine = d.stage && adultA && adultB ? (d.stage.kind === 'dating' ? fill(STG.toned.prefix.pair[d.stage.k === 1 ? 0 : 1], { k: d.stage.k }) + STG.toned.body[byLabel ?? 'partnered'][tone][d.stage.k === 1 ? 0 : 1] : (status === 'married' ? STG.pairMarried[d.stage.k % 2] : 'この年は、それぞれの暮らしや気持ちを見直し、関わり方を考えやすい時期です。').replace(/^結婚から\{k\}年がたつこの年は、/, 'この年は、')) : ''
+  const pairStageLine = d.stage && adultA && adultB ? (d.stage.kind === 'dating' ? fill(STG.toned.prefix.singlePartnered[d.stage.k === 1 ? 0 : 1], { k: d.stage.k }) + STG.toned.body[byLabel ?? 'partnered'][tone][d.stage.k === 1 ? 0 : 1] : (status === 'married' ? STG.pairMarried[d.stage.k % 2] : 'この年は、それぞれの暮らしや気持ちを見直し、関わり方を考えやすい時期です。').replace(/^結婚から\{k\}年がたつこの年は、/, 'この年は、')) : ''
   if (pairStageLine) flow.splice(sway ? 2 : 1, 0, pairStageLine)
   // v2.20: the 婚期 year inside the dating window is the year the pair decides either way (進むか、区切るか)
-  // v2.21: the peak of the window (2–3 years after the meeting) is the year the pair decides either way
+  // v2.21: the peak of the window (2–3 years after a recorded start) is the year the pair decides either way
   const decisionYear = d.stage?.kind === 'dating' && (d.stage.k === 2 || d.stage.k === 3)
-  // v2.21: 1年目 is about the meeting itself
+  // The first year in this window follows the recorded start.
   const firstYear = d.stage?.kind === 'dating' && d.stage.k === 1
   const advice = life?.reflection ?? (decisionYear ? (byLabel ? STG.toned.decisionBy[byLabel][tone] : STG.toned.decision[tone])[past ? 'reflection' : 'advice'] : firstYear ? (byLabel ? STG.pairFirstBy[byLabel] : STG.pairFirst)[past ? 'reflection' : 'advice'] : null) ?? (sway ? SW[past ? 'reflection' : 'advice'][swaySeen % 3] : null) ?? (past
     ? (apart ? A.reflection[d.theme === 'quiet' ? 'quiet' : d.theme === 'trust' ? 'trust' : 'move'][j] : Q.reflection[d.theme][j])
@@ -293,11 +302,14 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
   ]
   if (romantic(status)) {
     for (const [ctx, s, who, tag] of [[a, sa, 'あなた', 'A'], [b, sb, '相手', 'B']] as const) {
+      evidence.push(...relationshipCardEvidence(s.relationship.evidence, who))
+      evidence.push(...extendedYearEvidence(ctx, s, false).evidence.map(item => ({ ...item, detail: `${who}　${item.detail}` })))
       for (const h of s.relationship.hits) {
         if (h.id === 'TL3-R1') {
           const p = s.relationship.r1Periods
           basis.push(fill(QE[ctx.gender === 'female' ? 'R1_female' : 'R1_male'], { who, start: formatMonth(p[0].start), end: formatMonth(p.at(-1)!.end) }))
-        } else basis.push(fill(QE[h.id.replace('TL3-', '')], { who }))
+        } else if (h.id === 'TL3-R6') basis.push(`${who}には、関係の次の形を相談しやすい配置が巡ります。`)
+        else basis.push(fill(QE[h.id.replace('TL3-', '')], { who }))
         evidence.push({ family: 'timeline-v3-couple', system: h.system, detail: `${tag}:${h.id}：${h.detail}` })
       }
     }
@@ -417,7 +429,7 @@ export function composePairYear(a: TimelineContext, b: TimelineContext, status: 
 export function buildCoupleTimelineV3(input: CoupleV3Input) {
   const birthYearA = Number(input.self.birthDate?.slice(0, 4)), birthYearB = Number(input.partner.birthDate?.slice(0, 4))
   const layout = timelineLayout({ meetingYear: input.meetingYear, birthYearA, birthYearB, referenceYear: input.referenceYear, endYear: input.endYear })
-  const [a, b] = pairContexts(input.self, input.partner, pairStatus(input.relationshipLabel), layout.meetingYear ?? null)
+  const [a, b] = pairContexts(input.self, input.partner, pairStatus(input.relationshipLabel), layout.meetingYear ?? null, input.referenceYear)
   if (!a || !b) return { ...layout, status: 'invalid_context', entries: [], engineVersion: TIMELINE_V3_VERSION, relationshipStatus: pairStatus(input.relationshipLabel) }
   const status = pairStatus(input.relationshipLabel)
   const entries = layout.years.map(year => {

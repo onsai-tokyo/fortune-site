@@ -1,6 +1,6 @@
 import { TIMELINE_V3_VERSION } from './timelineV3/index.js'
 import { ANNUAL3600_VERSION } from './annual3600/version.js'
-import { PERSONALITY_VERSION, PERSONALITY_LAYOUT_VERSION, PERSONALITY_SPOUSE_VERSION } from './personalityReport.js'
+import { PERSONALITY_VERSION, PERSONALITY_LAYOUT_VERSION, PERSONALITY_SPOUSE_VERSION, PERSONALITY_CHART_CONTEXT_VERSION } from './personalityReport.js'
 
 /** Fact/Finding の生成系統。'v2' は PR-1 で有効化する。 */
 export type FactPipeline = 'v1' | 'v2'
@@ -24,7 +24,7 @@ export const DEFAULT_SELF_REPORT_OPTIONS: SelfReportOptions = {
  * 新旧経路が同じキャッシュキーを共有すると、片方の変更がもう片方の保存済み鑑定書を汚染する。
  */
 export function selfReportPipelineTag(options: SelfReportOptions): string {
-  return `fact:${options.factPipeline}|narrative:${options.narrativeEngine}${options.narrativeEngine === 'personality' ? `|personality:${PERSONALITY_VERSION}|personality-layout:${PERSONALITY_LAYOUT_VERSION}|spouse:${PERSONALITY_SPOUSE_VERSION}` : ''}${options.annualEngine === 'timeline3' ? `|${TIMELINE_V3_VERSION}` : ''}${options.annualEngine === 'catalog3600' ? `|${ANNUAL3600_VERSION}` : ''}`
+  return `fact:${options.factPipeline}|narrative:${options.narrativeEngine}${options.narrativeEngine === 'personality' ? `|personality:${PERSONALITY_VERSION}|personality-layout:${PERSONALITY_LAYOUT_VERSION}|spouse:${PERSONALITY_SPOUSE_VERSION}|${PERSONALITY_CHART_CONTEXT_VERSION}` : ''}${options.annualEngine === 'timeline3' ? `|${TIMELINE_V3_VERSION}` : ''}${options.annualEngine === 'catalog3600' ? `|${ANNUAL3600_VERSION}` : ''}`
 }
 
 function isFactPipeline(value: string): value is FactPipeline {

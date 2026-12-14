@@ -84,24 +84,59 @@ const JUPITER_ASPECT = new Set([0, 4, 6, 8])   // conj, 5th, 7th, 9th
 const SATURN_ASPECT = new Set([0, 2, 6, 9])    // conj, 3rd, 7th, 10th
 const influences = (planetSign: number, target: number, set: Set<number>) => set.has(((target - planetSign) % 12 + 12) % 12)
 
-/**
- * Double transit on a house (whole sign from lagna): in a month, both Jupiter and Saturn
- * influence the house sign or the natal sign of its lord. Sampled on the 15th of each month, 12:00 JST.
- * Returns number of qualifying months (0-12). Requires lagna.
- */
-export function doubleTransitMonths(v: VedicNatal, house: number, year: number): number {
-  if (v.lagnaSign === null) return 0
+type TransitTarget = 'house' | 'lord'
+type TransitSample = {
+  month: number; sampleAt: string; jupiter: TransitTarget[]; saturn: TransitTarget[]; shared: TransitTarget[]
+}
+export type HouseTransit = {
+  house: number; year: number; houseSign: number; lord: string; lordSign: number
+  sameTarget: number; crossTarget: number; samples: TransitSample[]
+  method: '各月15日12時（日本時間）の代表時刻'
+  period: { calendar: 'jst-calendar-year'; start: string; endExclusive: string }
+}
+const REQUIRED_SAME_TARGET_MONTHS = 3
+export const qualifiesHouseTransit = (transit?: HouseTransit) => (transit?.sameTarget ?? 0) >= REQUIRED_SAME_TARGET_MONTHS
+const annualSamples = new Map<number, Array<{ month: number; sampleAt: string; jupiter: number; saturn: number }>>()
+function transitSamples(year: number) {
+  const cached = annualSamples.get(year)
+  if (cached) return cached
+  const samples = Array.from({ length: 12 }, (_, month) => {
+    const date = new Date(Date.UTC(year, month, 15, 3))
+    return { month: month + 1, sampleAt: date.toISOString(), jupiter: siderealSign('Jupiter', date), saturn: siderealSign('Saturn', date) }
+  })
+  annualSamples.set(year, samples)
+  return samples
+}
+
+/** Keep shared targets and house-to-lord contacts distinct at the monthly sample times. */
+export function houseTransit(v: VedicNatal, house: number, year: number): HouseTransit | undefined {
+  if (v.lagnaSign === null) return
   const houseSign = (v.lagnaSign + house - 1) % 12
-  const lordSign = v.natalSigns[SIGN_LORD[houseSign]]
-  let months = 0
-  for (let m = 0; m < 12; m++) {
-    const d = new Date(Date.UTC(year, m, 15, 3))
-    const j = siderealSign('Jupiter', d), s = siderealSign('Saturn', d)
-    const jOk = influences(j, houseSign, JUPITER_ASPECT) || influences(j, lordSign, JUPITER_ASPECT)
-    const sOk = influences(s, houseSign, SATURN_ASPECT) || influences(s, lordSign, SATURN_ASPECT)
-    if (jOk && sOk) months++
-  }
-  return months
+  const lord = SIGN_LORD[houseSign], lordSign = v.natalSigns[lord]
+  const targets: Record<TransitTarget, number> = { house: houseSign, lord: lordSign }
+  const matching = (sign: number, aspect: Set<number>) =>
+    (['house', 'lord'] as const).filter(target => influences(sign, targets[target], aspect))
+  const samples = transitSamples(year).flatMap(sample => {
+    const jupiter = matching(sample.jupiter, JUPITER_ASPECT), saturn = matching(sample.saturn, SATURN_ASPECT)
+    if (!jupiter.length || !saturn.length) return []
+    return [{ month: sample.month, sampleAt: sample.sampleAt, jupiter, saturn, shared: jupiter.filter(t => saturn.includes(t)) }]
+  })
+  const sameTarget = samples.filter(sample => sample.shared.length).length
+  return { house, year, houseSign, lord, lordSign, samples, sameTarget, crossTarget: samples.length - sameTarget,
+    method: '各月15日12時（日本時間）の代表時刻', period: {
+      calendar: 'jst-calendar-year', start: new Date(Date.UTC(year, 0, 1, -9)).toISOString(),
+      endExclusive: new Date(Date.UTC(year + 1, 0, 1, -9)).toISOString(),
+    } }
+}
+
+/** Historical broad count used when comparing both conventions. */
+export function doubleTransitMonths(v: VedicNatal, house: number, year: number): number {
+  return houseTransit(v, house, year)?.samples.length ?? 0
+}
+
+export function transitBasis(value: HouseTransit) {
+  const months = (list: TransitSample[]) => list.length ? list.map(sample => sample.month).join('・') + '月' : '該当月なし'
+  return `第${value.house}室の木星・土星（同じ対象 ${months(value.samples.filter(s => s.shared.length))}、別の対象 ${months(value.samples.filter(s => !s.shared.length))}。各月15日12時 JST）`
 }
 
 export const formatMonth = (ms: number) => { const d = new Date(ms + 9 * 3600_000); return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` }

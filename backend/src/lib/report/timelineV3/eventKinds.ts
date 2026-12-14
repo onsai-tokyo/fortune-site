@@ -19,3 +19,21 @@ export function canonicalLifeEvents(list: unknown, birthYear: number, maxYear = 
   }
   return out.sort((a, b) => a.year - b.year || (a.month ?? 0) - (b.month ?? 0) || EVENT_KINDS.indexOf(a.kind) - EVENT_KINDS.indexOf(b.kind))
 }
+
+type RelationshipState = 'dating' | 'married' | 'ended'
+const RELATIONSHIP_STATE: Partial<Record<EventKind, RelationshipState>> = {
+  start: 'dating', reunion: 'dating', marriage: 'married', breakup: 'ended', divorce: 'ended',
+}
+
+/** The last known transition before a year. An encounter does not establish the start of dating. */
+export function relationshipPeriod(events: readonly LifeEvent[], beforeYear: number): { kind: RelationshipState | 'uncertain'; since: number } | undefined {
+  const transitions = events.filter(event => event.year < beforeYear && RELATIONSHIP_STATE[event.kind])
+  if (!transitions.length) return undefined
+  const since = Math.max(...transitions.map(event => event.year))
+  const inYear = transitions.filter(event => event.year === since)
+  const lastMonth = Math.max(...inYear.map(event => event.month ?? 0))
+  // An undated event may precede or follow any event in the same year.
+  const possibleLast = inYear.filter(event => event.month === undefined || event.month === lastMonth)
+  const states = new Set(possibleLast.map(event => RELATIONSHIP_STATE[event.kind]!))
+  return { kind: states.size === 1 ? [...states][0] : 'uncertain', since }
+}

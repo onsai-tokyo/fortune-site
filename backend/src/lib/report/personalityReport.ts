@@ -5,8 +5,9 @@ import { TERM_GLOSSARY } from './jargon.js'
 import { calculateSpouse, SPOUSE_METHOD_VERSION, type SpousePendingReason } from './personality/spouseCalculation.js'
 import { resolveSpouseTimeZone, SPOUSE_BIRTH_CONTEXT_VERSION } from './personality/birthContext.js'
 import { finalizeReportProvenance, withCardProvenance } from './provenance.js'
+import { chartContext, PERSONALITY_CHART_CONTEXT_VERSION } from './personality/chartContext.js'
 
-export { PERSONALITY_VERSION }
+export { PERSONALITY_VERSION, PERSONALITY_CHART_CONTEXT_VERSION }
 export const PERSONALITY_LAYOUT_VERSION = 'personality-item-cards-v2'
 export const PERSONALITY_SPOUSE_VERSION = `${SPOUSE_METHOD_VERSION}|${SPOUSE_BIRTH_CONTEXT_VERSION}`
 
@@ -28,7 +29,7 @@ export interface PersonalitySection extends ReportSection {
     version: string
     status: 'ready' | 'pending'
     reviewStatus: string
-    headline: { paragraphId: string; refs: string[]; method: 'first-interpretation-sentence-v1' }
+    headline: { paragraphId: string; refs: string[]; method: 'first-interpretation-sentence-v1' | 'confirmed-chart-sentence-v1' }
     paragraphs: Array<{
       id: string; refs: string[]; kind: string; reviewStatus: string
       reviewId?: string
@@ -89,7 +90,7 @@ export function personalityFeatureTitle(text: string): string {
   return text.slice(0, end).trim().replace(/^あなたは[、,]?\s*/u, '').replace(/。$/u, '')
 }
 
-/** Approved source text is copied verbatim; this adapter performs no rewriting. */
+/** Confirmed chart context can lead the reading, alongside the approved source text and trace. */
 export function buildPersonalityStructuredReport(input: ReportInput): PersonalityReport {
   const mansion = input.sukuyo.endsWith('宿') ? input.sukuyo : `${input.sukuyo}宿`
   const spouse = calculateSpouse({
@@ -107,6 +108,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
       : { pendingSpouseReason: spouse.reason }),
   })
   const expectedChapterIds = Object.keys(PERSONALITY_CHAPTER_ITEMS)
+  const context = chartContext(input)
   if (composition.version !== PERSONALITY_VERSION
     || composition.chapters.map(chapter => chapter.id).join('|') !== expectedChapterIds.join('|')) {
     throw new Error('PERSONALITY_LAYOUT_MISMATCH')
@@ -115,29 +117,39 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
     const expected = PERSONALITY_CHAPTER_ITEMS[chapter.id as keyof typeof PERSONALITY_CHAPTER_ITEMS]
     if (chapter.sections.map(section => section.id).join('|') !== expected.join('|')) throw new Error('PERSONALITY_ITEMS_MISMATCH')
     return chapter.sections.map(section => {
-      const headlineParagraph = section.paragraphs.find(p => p.kind === 'astrological_interpretation') ?? section.paragraphs[0]
+      const additions = section.status === 'ready' ? context[section.id] ?? [] : []
+      const lead = additions.find(paragraph => paragraph.lead)
+      const headlineParagraph = lead ?? section.paragraphs.find(p => p.kind === 'astrological_interpretation') ?? section.paragraphs[0]
       const title = personalityFeatureTitle(headlineParagraph.text)
+      const opening = [...(lead ? [lead] : []), ...additions.filter(paragraph => paragraph !== lead && paragraph.beforeSource)]
+      const supplements = additions.filter(paragraph => paragraph !== lead && !paragraph.beforeSource)
+      const chartTrace = ({ id, refs }: (typeof additions)[number]) => ({
+        id, refs, kind: 'birth_chart_context' as const, reviewStatus: PERSONALITY_CHART_CONTEXT_VERSION,
+      })
+      const paragraphs = [...opening, ...section.paragraphs, ...supplements]
+      const approvedRefs = section.paragraphs.flatMap(paragraph => paragraph.refs)
       const detail: PersonalitySection = {
         heading: section.title,
-        body: section.paragraphs.map(paragraph => paragraph.text).join('\n\n'),
-        evidence: sourceEvidence(section.paragraphs.flatMap(paragraph => paragraph.refs)),
+        body: paragraphs.map(paragraph => paragraph.text).join('\n\n'),
+        evidence: [...sourceEvidence(approvedRefs), ...additions.flatMap(paragraph => paragraph.evidence)],
         // The frozen approved spouse recipes use 日支. Keep their original prose
         // and expose its explanation; newly revised material uses plain language.
         termGloss: section.id === '15_配偶者の人物像' && section.reviewStatus === 'representative_reviewed'
           && section.paragraphs.some(p => p.text.includes('日支')) ? TERM_GLOSSARY.filter(t => t.term === '日支') : [],
         claimId: `personality:${PERSONALITY_VERSION}:${section.id}`,
-        sourceClaimIds: [...new Set(section.paragraphs.flatMap(paragraph => paragraph.refs))],
+        sourceClaimIds: [...new Set(approvedRefs)],
         personality: {
           itemId: section.id,
           version: PERSONALITY_VERSION,
           status: section.status,
           reviewStatus: section.reviewStatus,
-          headline: { paragraphId: headlineParagraph.id, refs: [...headlineParagraph.refs], method: 'first-interpretation-sentence-v1' },
-          paragraphs: section.paragraphs.map(paragraph => ({
+          headline: { paragraphId: headlineParagraph.id, refs: [...headlineParagraph.refs],
+            method: lead ? 'confirmed-chart-sentence-v1' : 'first-interpretation-sentence-v1' },
+          paragraphs: [...opening.map(chartTrace), ...section.paragraphs.map(paragraph => ({
             id: paragraph.id, refs: [...paragraph.refs], kind: paragraph.kind, reviewStatus: paragraph.reviewStatus,
             ...(paragraph.reviewId ? { reviewId: paragraph.reviewId } : {}),
             ...(paragraph.derivedFrom ? { derivedFrom: [...paragraph.derivedFrom], derivationNote: paragraph.derivationNote } : {}),
-          })),
+          })), ...supplements.map(chartTrace)],
         },
       }
       return withCardProvenance({
@@ -150,6 +162,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
           `personality-chapter:${chapter.id}`,
           `personality-item:${section.id}`,
           `personality-review:${section.id}:${section.reviewStatus}`,
+          ...(additions.length ? [PERSONALITY_CHART_CONTEXT_VERSION] : []),
           ...detail.sourceClaimIds!.map(ref => `personality-source:${ref}`)],
       }, 'deterministic', 'finding', 0)
     })
@@ -164,7 +177,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
         ...(spouse.status === 'ready' ? { star: spouse.star, branch: spouse.branch } : { reason: spouse.reason }) },
       audit: composition.audit },
   }
-  return { ...report, ...finalizeReportProvenance(report, `${PERSONALITY_VERSION}|${PERSONALITY_LAYOUT_VERSION}|${PERSONALITY_SPOUSE_VERSION}`) }
+  return { ...report, ...finalizeReportProvenance(report, `${PERSONALITY_VERSION}|${PERSONALITY_LAYOUT_VERSION}|${PERSONALITY_SPOUSE_VERSION}|${PERSONALITY_CHART_CONTEXT_VERSION}`) }
 }
 
 /** Opt-in long-form contract; legacy/claim/timing limits are unchanged. */
@@ -202,7 +215,10 @@ export function personalityCardShapeIsValid(card: ReportCard): boolean {
       const headlineIndex = Array.isArray(trace?.paragraphs) ? trace.paragraphs.findIndex(p => p.id === trace.headline?.paragraphId) : -1
       return trace?.itemId === expected[index]
         && card.tags[0] === section.heading && card.summary === section.heading
-        && headlineIndex >= 0 && trace.headline?.method === 'first-interpretation-sentence-v1'
+        && headlineIndex >= 0
+        && (trace.headline?.method === 'first-interpretation-sentence-v1'
+          || (trace.headline?.method === 'confirmed-chart-sentence-v1' && headlineIndex === 0
+            && trace.paragraphs[headlineIndex].kind === 'birth_chart_context'))
         && card.title === personalityFeatureTitle(paragraphs[headlineIndex] ?? '')
         && JSON.stringify(trace.headline.refs) === JSON.stringify(trace.paragraphs[headlineIndex].refs) && trace.version === PERSONALITY_VERSION
         && section.heading === expected[index].split('_').slice(1).join('_')
@@ -214,7 +230,9 @@ export function personalityCardShapeIsValid(card: ReportCard): boolean {
           && p.refs.every(ref => typeof ref === 'string' && ref.length > 0) && typeof p.reviewStatus === 'string'
           && (trace.status === 'pending'
             ? trace.paragraphs.length === 1 && p.kind === 'pending_input' && p.refs.length === 0
-            : p.refs.length > 0 && ['astrological_interpretation', 'editorial_advice', 'interpretation_limit'].includes(p.kind)))
+            : p.refs.length > 0 && (['astrological_interpretation', 'editorial_advice', 'interpretation_limit'].includes(p.kind)
+              || (p.kind === 'birth_chart_context' && ['personality-chart-context-v1', 'personality-chart-context-v2', 'personality-chart-context-v3', 'personality-chart-context-v4', PERSONALITY_CHART_CONTEXT_VERSION].includes(p.reviewStatus)
+                && p.refs.every(ref => section.evidence.some(item => item.family === 'personality-chart-context' && ref === `${item.system}:${item.detail}`))))))
         && card.pages[index].label === section.heading && card.pages[index].text === section.body
     }))
 }

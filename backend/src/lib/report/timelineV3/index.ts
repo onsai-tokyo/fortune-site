@@ -31,8 +31,7 @@ export function parseRelationshipStatus(v: unknown): RelationshipStatus | undefi
 /**
  * Saved reports: re-render self year cards from the report's own birth snapshot (never from the live profile).
  * lifeEvents: the person's current 年表 (life_events rows), so a saved report shows the events entered since.
- * partnerSince (v2.19): the meeting year of the registered partner (couple timeline settings); partnerKind (v2.23): that
- * partner's label kind (crush / partnered / former / married). Without partnerKind, partnerSince counts for partnered people only.
+ * partnerSince is the registered meeting year. An explicitly linked start in partnerEvents establishes a dating window.
  * partnerBirth (v2.24): that partner's birth data, so the dating-window line follows the two people's fortune.
  */
 export function refreshSavedTimelineV3Cards(cards: ReportCard[], snapshot: Record<string, unknown>, nowYear: number, lifeEvents?: unknown[], partnerSince?: number | null, partnerKind?: PartnerKind | null, partnerBirth?: TimelineV3Input['partnerBirth'] | null): ReportCard[] {
@@ -42,9 +41,10 @@ export function refreshSavedTimelineV3Cards(cards: ReportCard[], snapshot: Recor
     birthplace: text('birthplace'), birthTimeZone: text('birthTimeZone'), gender: text('gender'), workContext: text('workContext'),
     relationshipStatus: parseRelationshipStatus(snapshot.relationshipStatus),
     ...(lifeEvents?.length ? { lifeEvents: lifeEvents as TimelineV3Input['lifeEvents'] } : {}),
+    ...(Array.isArray(snapshot.partnerEvents) ? { partnerEvents: snapshot.partnerEvents as TimelineV3Input['partnerEvents'] } : {}),
     ...(typeof partnerSince === 'number' ? { partnerSince, ...(partnerKind ? { partnerKind } : {}), ...(partnerBirth?.birthDate ? { partnerBirth } : snapshot.partnerBirth && typeof snapshot.partnerBirth === 'object' ? { partnerBirth: snapshot.partnerBirth as TimelineV3Input['partnerBirth'] } : {}) } : typeof snapshot.partnerSince === 'number' ? { partnerSince: snapshot.partnerSince as number, ...(typeof snapshot.partnerKind === 'string' ? { partnerKind: snapshot.partnerKind as PartnerKind } : {}) } : {}),
   }
-  const ctx = input.birthDate ? timelineContext(input) : null
+  const ctx = input.birthDate ? timelineContext(input, nowYear) : null
   if (!ctx) return cards
   const render = (c: ReportCard, y: number) => { const r = composeYear(ctx, y, nowYear); return (c as any).timelineV3Calculation?.style === 'detailed' ? r.card : toSimpleCard(r.card, r.simple, r.simpleTitle) }
   const yearOf = (c: ReportCard) => c.kind === 'timing' && (!c.scope || c.scope === 'self') ? Number(c.period?.label.match(/(\d{4})年/)?.[1]) : NaN
@@ -59,7 +59,7 @@ export function timelineV3CardIsValid(card: ReportCard): boolean {
   const meta = (card as any).timelineV3Calculation
   const m = /^turning-year-(\d{4})$/.exec(card.id)
   if (!meta || meta.version !== TIMELINE_V3_VERSION || !m) return false
-  const ctx = timelineContext(meta.input)
+  const ctx = timelineContext(meta.input, meta.nowYear)
   if (!ctx) return false
   const r = composeYear(ctx, Number(m[1]), meta.nowYear)
   const expected = meta.style === 'simple' ? toSimpleCard(r.card, r.simple, r.simpleTitle) : r.card

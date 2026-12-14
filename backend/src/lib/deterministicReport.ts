@@ -26,8 +26,9 @@ export interface ReportInput {
   lifePathNumber: number
   honmeiName: string
   numerologyProfile?: { birthDayNumber: number; attitudeNumber: number; personalYearNumber: number; personalYear: number }
-  kyuseiProfile?: { yearStar: string; monthStar: string; dayStar: string; timeStar: string | null }
+  kyuseiProfile?: { yearStar: string | null; monthStar: string | null; dayStar: string; timeStar: string | null }
   fourPillars?: Array<{ label: string; kanshi: string; stemTenGod: string; hiddenStems: Array<{ stem: string; tenGod: string }> }>
+  birthClocks?: import('./birthClocks.js').BirthClockAlternatives | null
   elementBalance?: { scores: Record<string, number>; method: string }
   strength?: { label: string; supportRatio: number; favorableElements: string[]; note: string }
   sanmeiChart?: {
@@ -35,8 +36,9 @@ export interface ReportInput {
     subordinateStars: Record<string, { label: string; star: string; stage: string }>
   }
   timing?: {
-    direction: string
-    startDate: string
+    direction: string | null
+    startDate: string | null
+    solarTermBoundaryUncertain?: boolean
     decades: Array<{ startYear: number; endYear: number; startAge: number; endAge: number; kanshi: string; tenGod: string; themes: string[] }>
     annual: Array<{ year: number; age?: number; ageRange: string; kanshi: string; tenGod: string; score: number; relationshipSignals: string[]; relationshipEvents?: string[]; sanmeiSignals?: string[]; themes: string[]; monthly?: Array<{ month: number; monthLabel: string; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents?: string[]; themes: string[] }> }>
     marriageCandidates: Array<{ year: number; age?: number; ageRange: string; kanshi: string; tenGod: string; score: number; relationshipSignals: string[]; sanmeiSignals?: string[]; themes: string[] }>
@@ -51,6 +53,8 @@ export interface ReportInput {
     birthplace: string
     reason?: string
     standardTimeNote?: string
+    primaryConvention?: import('./birthClocks.js').BirthClockConvention
+    apparentSolar?: { palaces: NonNullable<NonNullable<ReportInput['ziwei']>['palaces']> } | null
     lunarDate?: string
     time?: string
     timeRange?: string
@@ -75,7 +79,9 @@ export interface ReportInput {
     western?: {
       ascendant?: { sign: string; degree: number }
       midheaven?: { sign: string; degree: number }
-      planets: Array<{ name: string; longitude: number; sign: string; degree: number; retrograde: boolean }>
+      descendant?: { sign: string; degree: number }
+      houses?: import('./westernSky.js').WesternHouses
+      planets: Array<{ name: string; longitude: number; sign: string; degree: number; retrograde: boolean; house?: number }>
       aspects: string[]
     }
     vedic?: {

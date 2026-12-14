@@ -41,7 +41,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2015年に、出会いがありました。",
+     "body": "2015年に、出会いがありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -65,7 +65,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2030年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -78,15 +78,18 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2030,
-    2033
+    2030
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2015,
+    "baziYears": [
+     2015
+    ],
     "hits": []
    }
   },
@@ -105,7 +108,7 @@
     },
     {
      "heading": "命式から見たこの年",
-     "body": "この出来事は、時系列で「関係が動きやすい」と読む年と重なっています。インド占星術では、パートナーを表す木星の期間（2016年5月〜2018年7月）の中でした。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
+     "body": "入力された月は、この種類の出来事に関わる占術上の期間に重なっています。インド占星術では、パートナーを表す木星の期間（2016年5月〜2018年7月）の中でした。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
      "evidence": [
       {
        "family": "timeline-v3-event",
@@ -128,7 +131,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2027年・2033年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -146,15 +149,19 @@
     }
    ],
    "overlap": true,
+   "match": "full",
    "nextYears": [
-    2030,
+    2027,
     2033
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2016,
+    "baziYears": [
+     2016
+    ],
     "hits": [
      "TL3-R1"
     ]
@@ -169,7 +176,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2019年2月に、別れがありました。2月の出来事は、立春（2月4日ごろ）より前なら、前の年の流れに入ります。ここでは2019年の流れとして読んでいます。",
+     "body": "2019年2月に、別れがありました。2月は立春の前後で年運が切り替わります。入力された月に含まれる両方の年運を確認しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -180,6 +187,11 @@
       {
        "family": "timeline-v3-event",
        "system": "四柱推命",
+       "detail": "年柱戊戌・年干の十神＝偏官"
+      },
+      {
+       "family": "timeline-v3-event",
+       "system": "四柱推命",
        "detail": "年柱己亥・年干の十神＝正官"
       }
      ],
@@ -187,13 +199,13 @@
     },
     {
      "heading": "この出来事の読み解き",
-     "body": "立場や約束を見直す年でした。この区切りは、自分にとって筋の通る関係を選び直した出来事として読むことができます。",
+     "body": "立春の前後で年運の読みが分かれるため、出来事の日付が分かると確認できます。",
      "evidence": [],
      "termGloss": []
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2032年・2033年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -202,19 +214,29 @@
     {
      "family": "timeline-v3-event",
      "system": "四柱推命",
+     "detail": "年柱戊戌・年干の十神＝偏官"
+    },
+    {
+     "family": "timeline-v3-event",
+     "system": "四柱推命",
      "detail": "年柱己亥・年干の十神＝正官"
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2030,
+    2032,
     2033
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2019,
+    "baziYears": [
+     2018,
+     2019
+    ],
     "hits": []
    }
   },
@@ -226,23 +248,18 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2022年に、仕事の変化がありました。",
+     "body": "2022年に、仕事の変化がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
     {
      "heading": "命式から見たこの年",
-     "body": "時系列の判定では、この年は仕事の転機の候補には入っていませんでした。判定に出ない年にも、仕事の変化は起こります。一方で、この年には次のような動きもありました。インド占星術では、木星と土星がそろって仕事の部屋に影響する年でした。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
+     "body": "時系列の判定では、この年は仕事の転機の候補には入っていませんでした。判定に出ない年にも、仕事の変化は起こります。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
      "evidence": [
       {
        "family": "timeline-v3-event",
        "system": "四柱推命",
        "detail": "年柱壬寅・年干の十神＝比肩"
-      },
-      {
-       "family": "timeline-v3-event",
-       "system": "インド占星術",
-       "detail": "TL3-C3：木星と土星のダブルトランジット：10室"
       }
      ],
      "termGloss": []
@@ -265,26 +282,23 @@
      "family": "timeline-v3-event",
      "system": "四柱推命",
      "detail": "年柱壬寅・年干の十神＝比肩"
-    },
-    {
-     "family": "timeline-v3-event",
-     "system": "インド占星術",
-     "detail": "TL3-C3：木星と土星のダブルトランジット：10室"
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
     2028,
     2030
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2022,
-    "hits": [
-     "TL3-C3"
-    ]
+    "baziYears": [
+     2022
+    ],
+    "hits": []
    }
   },
   {
@@ -295,7 +309,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2025年に、引っ越しがありました。",
+     "body": "2025年に、引っ越しがありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -321,7 +335,7 @@
       {
        "family": "timeline-v3-event",
        "system": "インド占星術",
-       "detail": "TL3-M3：木星と土星のダブルトランジット：4室"
+       "detail": "TL3-M3：木星と土星が第4室の同じ対象に作用"
       }
      ],
      "termGloss": []
@@ -358,19 +372,23 @@
     {
      "family": "timeline-v3-event",
      "system": "インド占星術",
-     "detail": "TL3-M3：木星と土星のダブルトランジット：4室"
+     "detail": "TL3-M3：木星と土星が第4室の同じ対象に作用"
     }
    ],
    "overlap": true,
+   "match": "full",
    "nextYears": [
     2037,
     2040
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2025,
+    "baziYears": [
+     2025
+    ],
     "hits": [
      "TL3-M1",
      "TL3-M2",

@@ -67,3 +67,25 @@ test('通常入力の男女で過去年と通常生成の2013〜2032年カード
     else process.env.ANNUAL_READING_ENGINE=previous
   }
 })
+
+test('guest future years retain the real reference year and match the same years in a shorter range', () => {
+  const previous = process.env.ANNUAL_READING_ENGINE
+  process.env.ANNUAL_READING_ENGINE = 'timeline3'
+  try {
+    const birth = { birthDate: '1995-02-20', birthTime: '03:02', birthplace: '愛知県', gender: 'female' }
+    const short = selfTimingHistoryFromBirthSnapshot(birth, 2026, 2027)
+    const long = selfTimingHistoryFromBirthSnapshot(birth, 2026, 2031)
+    assert.equal(long.referenceYear, 2026)
+    assert.equal(long.cards.at(-1)?.id, 'turning-year-2031')
+    assert.deepEqual(long.cards.slice(0, short.cards.length), short.cards)
+    const futureFacts = {
+      ...birth, lifeEvents: [{ year: 2027, kind: 'start' }], partnerEvents: [{ year: 2027, kind: 'start' }],
+    }
+    assert.deepEqual(selfTimingHistoryFromBirthSnapshot(futureFacts, 2026, 2031).cards, long.cards)
+    assert.match(long.cards.find(card => card.id === 'turning-year-2025')!.summary, /でした。/)
+    assert.doesNotMatch(long.cards.find(card => card.id === 'turning-year-2027')!.summary, /年でした。|時期でした。/)
+  } finally {
+    if (previous === undefined) delete process.env.ANNUAL_READING_ENGINE
+    else process.env.ANNUAL_READING_ENGINE = previous
+  }
+})

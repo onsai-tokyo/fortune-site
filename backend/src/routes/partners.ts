@@ -6,7 +6,7 @@ import { requireAuth, type AuthRequest } from '../middleware/auth.js'
 import { getSupabaseAdmin } from '../lib/supabaseAdmin.js'
 import { normalizeRelationship, validatePartnerProfile } from '../lib/partnerProfiles.js'
 import { randomUUID } from 'crypto'
-import { calcShichu, calcNayin, calcSanmei, getSukuyo, calcLifePathNumber, calcTimingCycles, calcExpandedDivination, calcSanmeiRelations, calcNumerologyProfile, calcKyuseiProfile, calcHonmeiStar, KYUSEI_NAMES } from './calc.js'
+import { birthShichuDetails, calcNayin, getSukuyo, calcLifePathNumber, calcTimingCycles, calcNumerologyProfile, calcKyuseiProfile } from './calc.js'
 import type { ReportCard, StructuredReport } from '../lib/reportCards.js'
 import { correlationId, sendApiError } from '../lib/apiError.js'
 import { hasPremiumAccess } from '../lib/premium.js'
@@ -288,32 +288,24 @@ partnersRouter.post('/:id/compatibility', async (req: AuthRequest, res) => {
     const [year, month, day] = String(partner.birth_date).split('-').map(Number)
     const [hour, minute] = partner.birth_time ? String(partner.birth_time).split(':').map(Number) : [undefined, 0]
     progress(22, '相手のデータを読み解いています', '二人の命式を重ねる準備をしています')
-    const shichu = calcShichu(year, month, day, hour, minute)
-    const partnerTiming = calcTimingCycles(year, month, day, hour, minute, partner.gender === 'male' ? 'male' : 'female')
-    const partnerSanmei = calcSanmei(shichu.day.stemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays)
-    const partnerExpanded = calcExpandedDivination(shichu)
+    const { shichu, ...details } = birthShichuDetails(year, month, day, hour, minute, partner.birthplace)
+    const partnerTiming = calcTimingCycles(year, month, day, hour, minute, partner.gender === 'male' ? 'male' : 'female', undefined, details.birthClocks)
+    const kyuseiProfile = calcKyuseiProfile(year, month, day, hour, minute)
     const partnerCalculated = {
       birthDate: partner.birth_date,
       birthTime: partner.birth_time ?? '',
       birthplace: partner.birthplace,
       gender: partner.gender,
-      shichuYear: shichu.year.kanshi,
-      shichuMonth: shichu.month.kanshi,
-      shichuDay: shichu.day.kanshi,
-      shichuHour: shichu.hour?.kanshi ?? null,
+      ...details,
       nayin: calcNayin(shichu.day.stemIdx, shichu.day.branchIdx),
-      sanmeiStar: partnerSanmei.shukumeiStar,
-      chusatsu: partnerSanmei.chusatsu,
       sukuyo: getSukuyo(year, month, day),
       lifePathNumber: calcLifePathNumber(String(partner.birth_date)),
       numerologyProfile: calcNumerologyProfile(year, month, day),
-      honmeiName: KYUSEI_NAMES[calcHonmeiStar(year, month, day)],
-      kyuseiProfile: calcKyuseiProfile(year, month, day, hour, minute),
+      honmeiName: kyuseiProfile.yearStar ?? '',
+      kyuseiProfile,
       timing: partnerTiming,
-      sanmeiRelations: calcSanmeiRelations(shichu, partnerSanmei.chusatsu),
-      ziwei: calcZiwei(year, month, day, hour, partner.gender === 'male' ? 'male' : 'female', partner.birthplace),
+      ziwei: calcZiwei(year, month, day, hour, partner.gender === 'male' ? 'male' : 'female', partner.birthplace, minute),
       astrology: calcAstrology(year, month, day, hour, minute, partner.birthplace),
-      ...partnerExpanded,
     }
     const compactContext = compactCompatibilityContext(self.calculated_data, partnerCalculated, relationshipType)
     progress(66, '二人の関係を読み解いています', '二人の情報に対応する7項目の鑑定を組み立てています')

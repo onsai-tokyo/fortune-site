@@ -22,10 +22,12 @@ function birth(value: unknown) {
   return { year, date, time: time || undefined, timing, annual: timing.annual }
 }
 
-export function selfTimingHistoryFromBirthSnapshot(snapshot: unknown, referenceYear = japanDateParts().year) {
+export function selfTimingHistoryFromBirthSnapshot(snapshot: unknown, referenceYear = japanDateParts().year, endYear?: number) {
+  const lastYear = endYear ?? referenceYear
   if(process.env.ANNUAL_READING_ENGINE?.trim()==='timeline3') {
     const input={...snapshot as object,...birthInput(snapshot)}
-    return {cards:timelineV3Cards(input,Math.max(Number(input.birthDate?.slice(0,4))+18,1952),referenceYear,referenceYear,'simple'),referenceYear}
+    const firstYear = Number(input.birthDate?.slice(0, 4))
+    return { cards: timelineV3Cards(input, firstYear, lastYear, referenceYear, 'simple', true), referenceYear }
   }
   const value = birth(snapshot)
   // Rendering only reads birthDate, birthTime and timing; no missing astrology,
@@ -34,7 +36,7 @@ export function selfTimingHistoryFromBirthSnapshot(snapshot: unknown, referenceY
   const data = snapshot as Record<string, unknown>
   const text = (key: string) => typeof data[key] === 'string' ? data[key] as string : undefined
   const annualInput = {...input,gender:text('gender'),birthplace:text('birthplace'),birthTimeZone:text('birthTimeZone'),spouseConvention:text('spouseConvention'),annualYunConvention:text('annualYunConvention'),workContext:text('workContext')}
-  return { cards: process.env.ANNUAL_READING_ENGINE?.trim() === 'catalog3600' ? annual3600Cards(annualInput,Math.max(value.year+18,1952),referenceYear) : buildAnnualHistoryCards(input, referenceYear), referenceYear }
+  return { cards: process.env.ANNUAL_READING_ENGINE?.trim() === 'catalog3600' ? annual3600Cards(annualInput,Math.max(value.year+18,1952),lastYear) : buildAnnualHistoryCards(input, lastYear), referenceYear }
 }
 
 export function timingHistoryFromBirthSnapshot(snapshot: unknown, referenceYear?: number) {

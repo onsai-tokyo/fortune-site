@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'crypto'
 import rateLimit from 'express-rate-limit'
 import Anthropic from '@anthropic-ai/sdk'
 import { verifyPaidToken } from './payment.js'
-import { calcShichu, calcNayin, calcSanmei, calcExpandedDivination, calcSanmeiRelations, calcTimingCycles, calcNumerologyProfile, calcKyuseiProfile, getSukuyo, calcHonmeiStar, calcLifePathNumber, KYUSEI_NAMES } from './calc.js'
+import { birthShichuDetails, calcShichu, calcNayin, calcSanmei, calcTimingCycles, calcNumerologyProfile, calcKyuseiProfile, getSukuyo, calcLifePathNumber } from './calc.js'
 import { calcZiwei } from '../lib/ziwei.js'
 import { calcAstrology } from '../lib/astrology.js'
 import { requireReadingAuth, requireAuth, type AuthRequest } from '../middleware/auth.js'
@@ -164,12 +164,9 @@ export async function generatePreview(req: AuthRequest, res: Response, guest = f
       ? birthTime.split(':').map(Number)
       : [undefined, 0]
     progress(18, '命式を計算しています', '生まれた瞬間の基本データを整えています')
-    const shichu = calcShichu(year, month, day, birthHour, birthMinute)
+    const { shichu, ...details } = birthShichuDetails(year, month, day, birthHour, birthMinute, birthplace)
     const nayin = calcNayin(shichu.day.stemIdx, shichu.day.branchIdx)
-    const sanmei = calcSanmei(shichu.day.stemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays)
-    const expanded = calcExpandedDivination(shichu)
     const sukuyo = getSukuyo(year, month, day)
-    const honmei = calcHonmeiStar(year, month, day)
     const kyuseiProfile = calcKyuseiProfile(year, month, day, birthHour, birthMinute)
 
     // 運命数の計算（既存ロジック）
@@ -177,9 +174,8 @@ export async function generatePreview(req: AuthRequest, res: Response, guest = f
     const numerologyProfile = calcNumerologyProfile(year, month, day)
 
     // 初回鑑定は計算結果から固定文を生成する。AI APIは使用せず、同じ入力には同じ結果を返す。
-    const timing = calcTimingCycles(year, month, day, birthHour, birthMinute, gender === 'male' ? 'male' : 'female')
-    const sanmeiRelations = calcSanmeiRelations(shichu, sanmei.chusatsu)
-    const ziwei = calcZiwei(year, month, day, birthHour, gender === 'male' ? 'male' : 'female', birthplace)
+    const timing = calcTimingCycles(year, month, day, birthHour, birthMinute, gender === 'male' ? 'male' : 'female', undefined, details.birthClocks)
+    const ziwei = calcZiwei(year, month, day, birthHour, gender === 'male' ? 'male' : 'female', birthplace, birthMinute)
     const astrology = calcAstrology(year, month, day, birthHour, birthMinute, birthplace)
     console.info('Birth-time calculation metric', {
       ziweiAvailable: ziwei.available,
@@ -197,23 +193,16 @@ export async function generatePreview(req: AuthRequest, res: Response, guest = f
       birthplace,
       gender,
       age,
-      shichuYear: shichu.year.kanshi,
-      shichuMonth: shichu.month.kanshi,
-      shichuDay: shichu.day.kanshi,
-      shichuHour: shichu.hour?.kanshi ?? null,
+      ...details,
       nayin,
-      sanmeiStar: sanmei.shukumeiStar,
-      chusatsu: sanmei.chusatsu,
       sukuyo,
       lifePathNumber,
       numerologyProfile,
-      honmeiName: KYUSEI_NAMES[honmei],
+      honmeiName: kyuseiProfile.yearStar ?? '',
       kyuseiProfile,
       timing,
-      sanmeiRelations,
       ziwei,
       astrology,
-      ...expanded,
     }
     const selfReportOptions = resolveSelfReportOptions()
     const personalityReport = selfReportOptions.narrativeEngine === 'personality'
@@ -259,13 +248,10 @@ export async function generatePreview(req: AuthRequest, res: Response, guest = f
     if (guest) {
       const referenceYear = japanDateParts().year
       const firstAdultYear = year + 18
-      const lastYear = firstAdultYear > referenceYear + 5 ? firstAdultYear + 4 : referenceYear + 5
-      const history = selfTimingHistoryFromBirthSnapshot(req.body, referenceYear).cards
-      const future = selfTimingHistoryFromBirthSnapshot(req.body, lastYear).cards.filter(card => {
-        const year = Number(card.id.match(/(?:^|[-_])(\d{4})(?:$|[-_])/)?.[1])
-        return year > referenceYear && year <= lastYear
-      })
-      visible = { cards: reportWithChart.cards, timingCards: [...history, ...future] }
+      const horizon = referenceYear + (selfReportOptions.annualEngine === 'timeline3' ? 10 : 5)
+      const lastYear = firstAdultYear > horizon ? firstAdultYear + 4 : horizon
+      const timingCards = selfTimingHistoryFromBirthSnapshot(req.body, referenceYear, lastYear).cards
+      visible = { cards: reportWithChart.cards, timingCards }
     } else if (req.userId) {
       visible = (await projectSelfGeneration(req.userId, requestId, { result: response })).result
     }

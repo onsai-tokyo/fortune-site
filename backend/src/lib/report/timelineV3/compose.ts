@@ -9,7 +9,12 @@ import { glossFor } from '../jargon.js'
 import { candidate, type TimelineTag } from '../timelineTags.js'
 import './couple.js' // v2.24: registers the two-person tone resolver used by timelineContext
 import { decideYear, timelineContext, tenGod, branchRelations, movementQuality, wordingQuality, stageTone, type StageTone, type TimelineContext, type TimelineV3Input, type YearDecision } from './signals.js'
-import { formatMonth } from './vedic.js'
+import { formatMonth, transitBasis } from './vedic.js'
+import { relationshipCardEvidence } from '../../divination/relationshipEvidence.js'
+import { businessTiming } from './businessTiming.js'
+import { dateInJapan } from '../../divination/calendar.js'
+import { localTransitYear, startsChildhoodFocus } from './westernThemes.js'
+import { extendedYearEvidence } from './extendedEvidence.js'
 import { areaParts, areaTexts, palaceParagraph } from './areas.js'
 import { continuityParagraph, decadeParagraph, depthParts, shortTitle, timingParagraph, toneSentence } from './depth.js'
 import { TIMELINE_V3_VERSION } from './version.js'
@@ -76,6 +81,7 @@ export interface ComposedYear {
   card: ReportCard; decision: YearDecision; simple: string; simpleTitle: string
   /** v2.20: how the year shows in relationships (the lines the simple paragraph uses); the couple timeline reuses them */
   relLines: string[]
+  childhoodMilestone?: boolean
 }
 
 /** v2.24: the two people's tone for a window year (computed in timelineContext from partnerBirth), else null. */
@@ -83,10 +89,15 @@ function partnerWindowTone(ctx: TimelineContext, year: number): StageTone | null
   return ctx.input.partnerTones?.[String(year)] ?? null
 }
 
-export function composeYear(ctx: TimelineContext, year: number, nowYear: number): ComposedYear {
+export function composeYear(ctx: TimelineContext, year: number, nowYear: number, includeExtendedEvidence = true): ComposedYear {
   const P = parts()
   const d = decideYear(ctx, year)
   const s = d.signals
+  const extended = includeExtendedEvidence ? extendedYearEvidence(ctx, s, true) : undefined
+  const focus = extended?.focus
+  const marriage = extended?.marriage
+  const marriageCondition = marriage?.state === 'conditional' ? marriage.condition : undefined
+  if (extended) d.marriage = d.marriageEligible && marriage?.state === 'candidate' && marriage.kind === 'formalization'
   const g = P.tenGods[s.tenGod]
   const i = pick3(year), j = tail3(year)
   const youth = d.ageBand !== 'adult' && (d.theme === 'relationship' || d.theme === 'trust')
@@ -109,6 +120,13 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   else if (d.theme === 'move') title = `${g.leads[i]}、${P.tails.move[j]}`
   else if (d.theme === 'hint') title = `${g.leads[i]}、${P.tails[partneredHint ? 'hintPartnered' : 'hint'][j]}`
   else title = g.quietHeadlines[i]
+  if (focus) {
+    const date = focus.transits.flatMap(transit => transit.exact.map(pass => pass.at))
+      .filter(at => localTransitYear(at) === year).sort()[0]
+    const chapter = s.chapterStarts.find(item => item.kind === 'daiun')
+    const anchor = date ? Date.parse(date) : chapter?.start
+    title = anchor === undefined ? focus.title : `${focus.title}（${dateInJapan(anchor)}）`
+  }
 
   // ---- section 1: flow
   let lead: string
@@ -119,7 +137,8 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   else if (d.theme === 'move') lead = P.leads.move[j]
   else if (d.theme === 'hint') lead = P.leads[partneredHint ? 'hintPartnered' : 'hint'][j]
   else lead = g.light[i]
-  if (past) lead = pastize(lead)
+  if (focus) lead = focus.body
+  if (past) lead = focus ? pastizeAll(lead) : pastize(lead)
   const flowParts = [lead]
   if (Qy) flowParts.push(Qy.sentence[j])
   if (d.theme === 'quiet') { /* light already used */ } else if (d.theme === 'hint') flowParts.push(g.light[i])
@@ -151,7 +170,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   // Past years get a reflection question instead of forward-looking advice.
   const baseAdvice0 = past ? (d.theme === 'trust' && !youth ? P.trustReflection[i] : g.reflection[i]) : (d.theme === 'trust' && !youth ? P.trustAdvice[i] : g.advice[i])
   // a past year with an entered event asks about that event
-  const baseAdvice = life?.reflection ?? baseAdvice0
+  const baseAdvice = life?.reflection ?? (past && focus ? focus.reflection : baseAdvice0)
   // adults: one more line tied to the year's theme (advice from now on, a second reflection question for past years).
   // The trust theme already uses trust-specific lines above, so it takes the next variant to avoid restating them.
   const themeLines = depthParts()[past ? 'themeReflection' : 'themeAdvice'][d.theme]
@@ -198,6 +217,17 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   const E = P.evidencePlain
   const basis: string[] = [E.color]
   const evidence: ReportCardEvidence[] = [{ family: 'timeline-v3', system: '四柱推命', detail: `年干${s.pillar[0]}＝${s.tenGod}（年柱${s.pillar}）` }]
+  evidence.push(...relationshipCardEvidence(s.relationship.evidence))
+  evidence.push(...(extended?.evidence ?? []))
+  for (const detail of s.yearContext) evidence.push({ family: 'annual-context', system: '四柱推命', detail })
+  for (const transit of Object.values(s.transits)) if (transit?.samples.length) {
+    evidence.push({ family: 'vedic-transit', system: 'インド占星術', detail: transitBasis(transit), transit })
+  }
+  const business = adult && !past ? businessTiming(ctx.natal.natal, s, extended?.transits) : undefined
+  if (business) {
+    evidence.push({ family: 'business-timing', system: business.period.calendar === 'western-transit' ? '西洋占星術' : '四柱推命', businessTiming: business,
+      detail: `${business.action} 根拠は${business.basis.join('、')}（${business.period.label}）` })
+  }
   const terms = new Set<string>([s.tenGod === '正印' ? '印綬' : s.tenGod])
   const periodText = s.relationship.r1Periods.map(p => `${formatMonth(p.start)}〜${formatMonth(p.end)}`)
   for (const h of s.relationship.hits) {
@@ -206,6 +236,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
     if (h.id === 'TL3-R3') basis.push(E.R3)
     if (h.id === 'TL3-R4') basis.push(E.R4)
     if (h.id === 'TL3-R5') basis.push(E.R5)
+    if (h.id === 'TL3-R6') basis.push('この年は、生まれた日と巡ってきた年の組み合わせから、関係の次の形を相談しやすいと読みます。')
     evidence.push({ family: 'timeline-v3', system: h.system, detail: `${h.id}：${h.detail}` })
     h.terms.forEach(t => terms.add(t))
   }
@@ -222,7 +253,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   if (personal) evidence.push(...personal.evidence)
   if (life) evidence.push(...life.evidence)
   if (adult) basis[0] = depthParts().evidence[ctx.vedic ? 'combined' : 'combinedNoTime']
-  if (tone) { basis.push(depthParts().evidence.tone); evidence.push({ family: 'timeline-v3', system: '四柱推命', detail: `強弱：${tone.detail}` }) }
+  if (tone) { basis.push(depthParts().evidence.tone); evidence.push({ family: 'annual-context', system: '四柱推命', detail: tone.detail }) }
   if (personal) basis.push(personalParts().evidence)
   if (lifeText) basis.push(eventTimeline().evidence)
   if (stageLine) { basis.push(ST.evidence); evidence.push({ family: 'timeline-v3', system: '四柱推命', detail: `時期：${d.stage!.kind}（${d.stage!.kind === 'age' ? `${d.stage!.k}歳` : `${d.stage!.since}年から${d.stage!.k}年目`}）` }) }
@@ -291,14 +322,24 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   else if (d.theme === 'trust') add('tl3-trust', T.trust, relIds, lead, r1Period)
   else if (d.theme === 'relationship') add('tl3-relationship', T.relationship, relIds, lead, r1Period)
   if (marriageNow) add('tl3-marriage', T.marriage, [...relIds, ...(s.relationship.dt7 ? ['TL3-DT7'] : [])], P.milestones.marriage[j], r1Period)
-  if (d.career) add('tl3-career', ck === 'work' ? T.careerWork : ck === 'study' ? T.careerStudy : T.careerOther, s.career.hits.map(h => h.id), P.milestones.career[careerMilestoneKey(ctx, year, past)][j])
-  if (d.move) add('tl3-move', T.move, s.move.hits.map(h => h.id), P.milestones.move[j])
+  if (marriageCondition && marriage?.kind === 'formalization' && d.marriageEligible && !past) {
+    add('tl3-marriage-clock', '#婚期の候補（条件付き）', ['ZIWEI-SPOUSE-LU'], marriageCondition, marriage.period)
+  }
+  if (adult && marriage?.kind === 'reassessment') {
+    add('tl3-relationship-review', '#関係・暮らしの節目', ['WESTERN-DSC', 'ZIWEI-SPOUSE-OVERLAP'], marriage.condition ?? lead, marriage.period)
+  }
+  if (focus?.events.includes('job') && !d.career) add('tl3-western-career', T.careerOther, ['WESTERN-YEAR-FOCUS'], lead)
+  if (focus?.events.includes('move') && !d.move) add('tl3-western-home', T.move, ['WESTERN-YEAR-FOCUS'], lead)
+  if (d.career && (!focus || focus.events.includes('job'))) add('tl3-career', ck === 'work' ? T.careerWork : ck === 'study' ? T.careerStudy : T.careerOther, s.career.hits.map(h => h.id), P.milestones.career[careerMilestoneKey(ctx, year, past)][j])
+  if (d.move && (!focus || focus.events.includes('move'))) add('tl3-move', T.move, s.move.hits.map(h => h.id), P.milestones.move[j])
   if (stageLine) add('tl3-stage', d.stage!.kind === 'dating' ? '#関わり方を考える時期' : ST.tags[d.stage!.kind], ['TL3-STAGE'], stageLine)
   if (d.lifeTurn) add('tl3-life-turn', T.lifeTurn, d.lifeTurn === 'chapter' ? s.chapterStarts.map(c => c.label) : ['TL3-CONVERGENCE'], P.milestones.lifeTurn[d.lifeTurn])
 
   const card = withCardProvenance({
     id: `turning-year-${year}`, kind: 'timing', scope: 'self', tab: 'timing',
     title, summary: lead,
+    ...(marriageCondition && { marriageCondition }),
+    ...(marriage?.kind && { marriageTimingKind: marriage.kind }),
     tags: ['時期', ...new Set(tags.map(t => t.label))], timelineTags: tags,
     period: { label: `${year}年（立春から翌年の立春まで）` },
     sections,
@@ -355,17 +396,22 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   let simple = plain(fixed.join(''))
   // short years get the tailwind / headwind line before the advice
   if ([...simple].length < 190 && tone) simple = plain([...fixed.slice(0, -1), tense(tone.text), fixed.at(-1)!].join(''))
-  // keep it to one screen: when the paragraph runs long, drop the generic relationship-area line first, then the line
-  // after the lead (the personal line is kept whenever the generic one can go instead)
-  // a year with an entered event carries two more sentences: the 10-year line goes first when it runs long
-  if (life?.inYear && [...simple].length > 280 && decIdx >= 0) { fixed.splice(decIdx, 1); if (areaIdx > decIdx) areaIdx--; simple = plain(fixed.join('')) }
-  if ([...simple].length > 320) {
-    // v2.19: the stage line (交際・結婚の年数) is kept; the 10-year line goes before the personal line
-    const first = stageLine ? coreIdx : 1
-    const k0 = areaIdx >= 0 ? areaIdx : stageLine && decIdx >= 0 ? decIdx : first
-    simple = plain(fixed.filter((_, k) => k !== k0).join(''))
-    if ([...simple].length > 320 && k0 !== first && !personal) simple = plain(fixed.filter((_, k) => k !== k0 && k !== first).join(''))
+  // Keep the entered event and the stage line. Drop supporting sentences when they exceed one screen.
+  const omitted = new Set<number>()
+  const omit = (index: number) => {
+    if (index < 0) return
+    omitted.add(index)
+    simple = plain(fixed.filter((_, k) => !omitted.has(k)).join(''))
   }
+  const rendered = () => selfVoice(past ? pastizeAll(simple) : simple)
+  if (life?.inYear && [...simple].length > 280) omit(decIdx)
+  if ([...simple].length > 320) {
+    const first = stageLine ? coreIdx : 1
+    const k0 = areaIdx >= 0 ? areaIdx : stageLine && decIdx >= 0 && !omitted.has(decIdx) ? decIdx : first
+    omit(k0)
+    if ([...simple].length > 320 && k0 !== first && !personal) omit(first)
+  }
+  if ([...rendered()].length > 330) omit(decIdx)
   const relLines = relYear && !life?.hasRelationship ? (manifest[0] ?? '').split(/(?<=。)/).filter(Boolean).slice(0, 2) : areas ? [firstOf(areas.relationship)] : []
   // Preserve the original relationship lines for pair composition; only the self-facing voice changes.
   card.title = selfVoice(card.title)
@@ -373,7 +419,10 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number)
   for (const section of card.sections ?? []) section.body = selfVoice(section.body)
   for (const page of card.pages ?? []) page.text = selfVoice(page.text)
   for (const tag of card.timelineTags ?? []) tag.evidenceText = selfVoice(tag.evidenceText ?? '')
-  return { card, decision: d, simple: selfVoice(past ? pastizeAll(simple) : simple), simpleTitle: selfVoice(shortTitle(ctx, d, nowYear)), relLines }
+  return {
+    card, decision: d, simple: rendered(), simpleTitle: selfVoice(focus?.title ?? shortTitle(ctx, d, nowYear)), relLines,
+    childhoodMilestone: focus && startsChildhoodFocus(focus, year),
+  }
 }
 
 export type TimelineStyle = 'simple' | 'detailed'
@@ -393,12 +442,15 @@ export function toSimpleCard(card: ReportCard, simple: string, title?: string): 
     ...(c.coupleV3Calculation ? { coupleV3Calculation: withStyle(c.coupleV3Calculation) } : {}),
   } as ReportCard
 }
-export function timelineV3Cards(input: TimelineV3Input, from: number, to: number, nowYear: number, style: TimelineStyle = 'detailed'): ReportCard[] {
-  const ctx = timelineContext(input)
+export function timelineV3Cards(
+  input: TimelineV3Input, from: number, to: number, nowYear: number, style: TimelineStyle = 'detailed', childhoodMilestonesOnly = false,
+): ReportCard[] {
+  const ctx = timelineContext(input, nowYear)
   if (!ctx) return []
   const start = Math.max(1952, ctx.birthYear, from), end = Math.min(2100, to)
-  return Array.from({ length: Math.max(0, end - start + 1) }, (_, k) => {
-    const y = composeYear(ctx, start + k, nowYear)
-    return style === 'simple' ? toSimpleCard(y.card, y.simple, y.simpleTitle) : y.card
+  return Array.from({ length: Math.max(0, end - start + 1) }, (_, k) => start + k).flatMap(year => {
+    const y = composeYear(ctx, year, nowYear)
+    if (childhoodMilestonesOnly && year < ctx.birthYear + 18 && !y.childhoodMilestone) return []
+    return [style === 'simple' ? toSimpleCard(y.card, y.simple, y.simpleTitle) : y.card]
   })
 }

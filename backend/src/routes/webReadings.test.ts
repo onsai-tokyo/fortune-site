@@ -23,7 +23,10 @@ test('Web overview scopes self and partner to owner; future range is bounded and
         } }; return q
       } }),
       partner: (v: any) => { calculations++; assert.equal(v.partner.birth_time, '03:02'); return { cards: [{ id: 'personality' }, { id: 'private-chart', kind: 'chart' }] } },
-      future: (_v: unknown, end: number) => { calculations++; assert.equal(end, year + 5); return { cards: [{ id: `year-${year}` }, { id: `year-${year + 1}` }, { id: `year-${year + 6}` }] } },
+      future: (_v: unknown, reference: number, end: number) => {
+        calculations++; assert.equal(reference, year); assert.equal(end, year + 5)
+        return { cards: [{ id: `year-${year}` }, { id: `year-${year + 1}` }, { id: `year-${year + 6}` }] }
+      },
       context: async () => ({}), project: async () => (card: any) => ({ ...card, projected: true }),
     }
     await webReadingOverview(req as any, res as any, kind, deps as any)

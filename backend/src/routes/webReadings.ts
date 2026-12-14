@@ -121,13 +121,15 @@ export async function webReadingOverview(req: AuthRequest, res: import('express'
       const project = await deps.project(req.userId, self.data)
       res.json({ cards: report.cards.filter(c => c.kind !== 'timing' && c.kind !== 'chart' && c.tab !== 'timing' && c.tab !== 'chart' && (!c.scope || c.scope === 'self')).map(project) })
     } else {
-      const context = process.env.ANNUAL_READING_ENGINE?.trim() === 'timeline3' ? await deps.context(req.accessToken, req.userId, self.data.birth_data) : {}
+      const timeline = process.env.ANNUAL_READING_ENGINE?.trim() === 'timeline3'
+      const context = timeline ? await deps.context(req.accessToken, req.userId, self.data.birth_data) : {}
       const year = japanDateParts().year
-      const result = deps.future({ ...self.data.birth_data, ...context }, year + 5)
+      const lastYear = year + (timeline ? 10 : 5)
+      const result = deps.future({ ...self.data.birth_data, ...context }, year, lastYear)
       const project = await deps.project(req.userId, self.data)
       res.json({ cards: result.cards.filter(c => {
         const y = Number(c.id.match(/(?:^|[-_])(\d{4})(?:$|[-_])/)?.[1])
-        return y > year && y <= year + 5
+        return y > year && y <= lastYear
       }).map(project) })
     }
   } catch { res.status(503).json({ error: '鑑定を読み込めませんでした。もう一度お試しください。' }) }

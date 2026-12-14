@@ -25,7 +25,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2016年に、別れがありました。",
+     "body": "2016年に、別れがありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -49,7 +49,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2032年・2033年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -62,15 +62,19 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2030,
+    2032,
     2033
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2016,
+    "baziYears": [
+     2016
+    ],
     "hits": []
    }
   },
@@ -82,7 +86,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2021年に、仕事の変化がありました。",
+     "body": "2021年に、仕事の変化がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -129,15 +133,19 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
     2028,
     2030
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2021,
+    "baziYears": [
+     2021
+    ],
     "hits": [
      "TL3-C1"
     ]

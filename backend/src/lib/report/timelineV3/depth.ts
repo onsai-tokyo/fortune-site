@@ -13,6 +13,7 @@ import { siderealSign, type DashaLord } from './vedic.js'
 import { pillars as PILLARS } from '../annual3600/engine.js'
 import { cycleIndex as CYCLE } from '../annual3600/catalog.js'
 import { workContextFor } from './workContext.js'
+import { mainHiddenStem, stemElement } from '../../divination/bazi.js'
 
 
 let DEPTH: any
@@ -190,46 +191,28 @@ export function continuityParagraph(ctx: TimelineContext, d: YearDecision, nowYe
 }
 
 // ---- tone: tailwind / mixed / headwind (simplified day-master strength × the year's elements)
-const STEM_EL = '木木火火土土金金水水'
-const BRANCH_MAIN: Record<string, string> = { 子: '癸', 丑: '己', 寅: '甲', 卯: '乙', 辰: '戊', 巳: '丙', 午: '丁', 未: '己', 申: '庚', 酉: '辛', 戌: '戊', 亥: '壬' }
-const EL = '木火土金水'
-const elOf = (stem: string) => STEM_EL[STEMS.indexOf(stem)]
-/** relation of element b to the day element a: self / learn (b generates a) / expr (a generates b) / wealth (a controls b) / duty (b controls a) */
-function relation(a: string, b: string): GodGroup {
-  const d = (EL.indexOf(b) - EL.indexOf(a) + 5) % 5
-  return (['self', 'expr', 'wealth', 'duty', 'learn'] as GodGroup[])[d]
-}
 export type Tone = 'tailwind' | 'mixed' | 'headwind'
-/**
- * Day master is "strong" when the supporting weight (same element + resource) is at least half of the total.
- * Weights: month branch 3, day branch 1.5, other stems/branches 1 (branches by their main hidden stem).
- * Strong charts are helped by output / wealth / officer elements, weak charts by resource / companion elements.
- */
 export function dayMasterStrength(ctx: TimelineContext) {
-  const n = ctx.natal.natal, dayEl = elOf(n.day![0])
-  let support = 0, total = 0
-  const add = (stem: string, w: number) => { total += w; const r = relation(dayEl, elOf(stem)); if (r === 'self' || r === 'learn') support += w }
-  for (const col of ['year', 'month', 'hour'] as const) if (n[col]) add(n[col]![0], 1)
-  for (const col of ['year', 'month', 'day', 'hour'] as const) if (n[col]) add(BRANCH_MAIN[n[col]![1]], col === 'month' ? 3 : col === 'day' ? 1.5 : 1)
-  return { strong: support * 2 >= total, support, total, dayEl }
+  return ctx.strength
 }
 export type MixedKind = 'stemGood' | 'branchGood' | 'yearGoodDecadeBad' | 'yearBadDecadeGood'
 export function yearTone(ctx: TimelineContext, year: number, pillar: string): { tone: Tone; mixed: MixedKind | null; detail: string } {
   const m = dayMasterStrength(ctx)
-  const good = (g: GodGroup) => m.strong ? g === 'expr' || g === 'wealth' || g === 'duty' : g === 'self' || g === 'learn'
+  if (!m) return { tone: 'mixed', mixed: null, detail: '節入りの前後で出生時の命式が分かれるため、旺衰の補足を保留' }
+  const good = (stem: string) => m.favorableElements.includes(stemElement(stem))
   // votes: the year stem and the year branch (main hidden stem) count 1 each; the 10-year pillar stem, when known,
   // adds +0.5 when it helps and -0.5 when it does not. >= 2 tailwind, <= 0 headwind, otherwise mixed:
   // both year elements must help (and the decade must not work against them) for a tailwind year, and a headwind
   // year needs both year elements to work against the chart without a helping decade.
   const dec = decadeOf(ctx, year)
-  const stemOk = good(relation(m.dayEl, elOf(pillar[0]))), branchOk = good(relation(m.dayEl, elOf(BRANCH_MAIN[pillar[1]])))
+  const stemOk = good(pillar[0]), branchOk = good(mainHiddenStem(pillar[1]))
   const y = (stemOk ? 1 : 0) + (branchOk ? 1 : 0)
   // without a known 10-year pillar the reading is less certain: never call it a headwind year from the year alone
-  const dv = dec ? (good(relation(m.dayEl, elOf(dec.d.pillar[0]))) ? 0.5 : -0.5) : 0.25
+  const dv = dec ? (good(dec.d.pillar[0]) ? 0.5 : -0.5) : 0.25
   const votes = y + dv
   const tone: Tone = votes >= 2 ? 'tailwind' : votes <= 0 ? 'headwind' : 'mixed'
   const mixed: MixedKind | null = tone !== 'mixed' ? null : y === 2 ? 'yearGoodDecadeBad' : y === 0 ? 'yearBadDecadeGood' : stemOk ? 'stemGood' : 'branchGood'
-  return { tone, mixed, detail: `日主${ctx.natal.natal.day![0]}（${m.strong ? '身強' : '身弱'}：${m.support}/${m.total}）×年干${pillar[0]}・年支${pillar[1]}${dec ? `・大運${dec.d.pillar}` : ''}（${votes}）` }
+  return { tone, mixed, detail: `${m.method}で${m.label}、有利五行は${m.favorableElements.join('・')}。年干${pillar[0]}・年支${pillar[1]}${dec ? `・大運${dec.d.pillar}` : ''}を照合（年全体の補足）。` }
 }
 export function toneSentence(ctx: TimelineContext, year: number, pillar: string): { text: string; detail: string } {
   const D = depthParts()

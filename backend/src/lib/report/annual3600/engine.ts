@@ -1,5 +1,6 @@
 import {resolveAnnualInput} from './inputPolicy.js'
-import { Solar } from 'lunar-javascript'
+import { birthClockAlternatives, compareBirthClocks, type BirthClockAlternatives } from '../../birthClocks.js'
+import { calendarSolarInstant, confirmedSolarTermPillars, lichunInstant, solarTermCursor } from '../../divination/calendar.js'
 import { calcShichu, calcTenGod } from '../../divination/index.js'
 import { resolveSpouseTimeZone } from '../personality/birthContext.js'
 import { annualText, cycleIndex } from './catalog.js'
@@ -19,44 +20,43 @@ const combines = ['子丑','寅亥','卯戌','辰酉','巳申','午未'], clashe
 const stemCombines = ['甲己','乙庚','丙辛','丁壬','戊癸']
 const matches = (table: string[], a: string, b: string) => table.includes(a + b) || table.includes(b + a)
 const god = (day: string, stem: string) => calcTenGod(stems.indexOf(day), stems.indexOf(stem))
-const cnInstant = (solar: { toYmdHms(): string }) => Date.parse(solar.toYmdHms().replace(' ', 'T') + '+08:00')
 export const jst = (ms: number) => new Date(ms + 9 * 3600000).toISOString().replace('.000Z', '+09:00')
-const boundaryCache = new Map<number, number>()
 export function lichun(year: number): number {
   if (!Number.isInteger(year) || year < 1952 || year > 2101) throw new RangeError('Annual year outside supported calendar')
-  if (!boundaryCache.has(year)) boundaryCache.set(year, cnInstant((Solar.fromYmdHms(year, 6, 1, 12, 0, 0).getLunar() as any).getJieQiTable()['立春']))
-  return boundaryCache.get(year)!
+  return lichunInstant(year)
 }
 export function solarYearAt(instant: number): number {
   const year = new Date(instant + 9 * 3600000).getUTCFullYear()
   return instant < lichun(year) ? year - 1 : year
 }
 export interface Decade { pillar: string; start: number; end: number }
-export interface NatalContext { natal: Record<'year'|'month'|'day'|'hour', string | null>; decades: Decade[]; dayIndex: number }
+export interface NatalContext { natal: Record<'year'|'month'|'day'|'hour', string | null>; decades: Decade[]; dayIndex: number; birthClocks?: BirthClockAlternatives }
 /** JST midnight day boundary; CST solar terms; Yun sect 2. Missing time only
  * supplies invariant pillars across the civil day, never a precise decade start. */
-export function natalContext(input: AnnualContext): NatalContext | null {
+export function natalContext(input: AnnualContext, useApparentHour = false): NatalContext | null {
   input=resolveAnnualInput(input)
   if (resolveSpouseTimeZone(input) !== 'Asia/Tokyo' || !/^\d{4}-\d{2}-\d{2}$/.test(input.birthDate ?? '')) return null
   const [y,m,d] = input.birthDate!.split('-').map(Number), date = new Date(Date.UTC(y,m-1,d))
   if (y < 1952 || y > 2100 || date.getUTCFullYear() !== y || date.getUTCMonth() !== m-1 || date.getUTCDate() !== d) return null
   const hasTime = typeof input.birthTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime)
   if (input.birthTime && !hasTime) return null
-  const [h, min] = hasTime ? input.birthTime!.split(':').map(Number) : [0,0]
-  const first = calcShichu(y,m,d,h,min), last = hasTime ? first : calcShichu(y,m,d,23,59)
-  const natal = { year: first.year.kanshi === last.year.kanshi ? first.year.kanshi : null,
-    month: first.month.kanshi === last.month.kanshi ? first.month.kanshi : null,
-    day: first.day.kanshi, hour: hasTime ? first.hour?.kanshi ?? null : null }
+  const [h, min] = hasTime ? input.birthTime!.split(':').map(Number) : [undefined, 0]
+  const chart = calcShichu(y, m, d, h, min)
+  const confirmed = confirmedSolarTermPillars(y, m, d, h)
+  const birthClocks = useApparentHour
+    ? birthClockAlternatives(compareBirthClocks(y, m, d, h, min, input.birthplace), chart.day.kanshi) : null
+  const natal = { year: confirmed.year ? chart.year.kanshi : null,
+    month: confirmed.month ? chart.month.kanshi : null,
+    day: chart.day.kanshi, hour: birthClocks?.apparentHourPillar ?? chart.hour?.kanshi ?? null }
   const decades: Decade[] = []
-  if (hasTime && ['female','male'].includes(input.annualYunConvention ?? '')) {
-    const c = new Date(Date.UTC(y,m-1,d,h-1,min))
-    const solar = Solar.fromYmdHms(c.getUTCFullYear(),c.getUTCMonth()+1,c.getUTCDate(),c.getUTCHours(),c.getUTCMinutes(),0)
+  if (h !== undefined && ['female','male'].includes(input.annualYunConvention ?? '')) {
+    const solar = solarTermCursor(y, m, d, h, min)
     // Runtime package exposes Yun; bundled declarations omit it.
     const yun = (solar.getLunar().getEightChar() as any).getYun(input.annualYunConvention === 'male' ? 1 : 0, 2)
     const start = yun.getStartSolar()
-    yun.getDaYun(Math.ceil((2102-y)/10)+2).slice(1).forEach((p: any, i: number) => decades.push({pillar:p.getGanZhi(),start:cnInstant(start.nextYear(i*10)),end:cnInstant(start.nextYear((i+1)*10))}))
+    yun.getDaYun(Math.ceil((2102-y)/10)+2).slice(1).forEach((p: any, i: number) => decades.push({pillar:p.getGanZhi(),start:calendarSolarInstant(start.nextYear(i*10)),end:calendarSolarInstant(start.nextYear((i+1)*10))}))
   }
-  return { natal, decades, dayIndex: pillars.indexOf(natal.day) }
+  return { natal, decades, dayIndex: pillars.indexOf(natal.day), ...(birthClocks && { birthClocks }) }
 }
 export interface AnnualLabel { kind: 'marriage'|'encounter'|'career'; state: LabelState; text: string }
 export function evaluateLabels(n: NatalContext['natal'], annual: string, decade: string | null, input: AnnualContext) {

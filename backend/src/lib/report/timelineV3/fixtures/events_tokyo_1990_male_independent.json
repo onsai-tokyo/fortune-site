@@ -32,7 +32,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2014年に、結婚・入籍がありました。",
+     "body": "2014年に、結婚・入籍がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -56,7 +56,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2027年・2035年です。",
+     "body": "この先で、関係が動きやすいと読む年は2039年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -69,15 +69,18 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2027,
-    2035
+    2039
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2014,
+    "baziYears": [
+     2014
+    ],
     "hits": []
    }
   },
@@ -89,7 +92,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2021年に、離婚がありました。",
+     "body": "2021年に、離婚がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -101,6 +104,33 @@
        "family": "timeline-v3-event",
        "system": "四柱推命",
        "detail": "年柱辛丑・年干の十神＝正官"
+      },
+      {
+       "family": "relationship-rules",
+       "system": "四柱推命",
+       "relationship": [
+        {
+         "rule": "day_review",
+         "purpose": "review",
+         "system": "四柱推命",
+         "origin": {
+          "id": "bazi:2021-02-03T14:58:48.000Z:年支丑",
+          "label": "年支丑"
+         },
+         "natal": [
+          "日支戌"
+         ],
+         "period": {
+          "calendar": "solar-year",
+          "start": "2021-02-03T14:58:48.000Z",
+          "endExclusive": "2022-02-03T20:50:47.000Z",
+          "label": "2021年2月3日の立春〜2022年2月4日の立春"
+         },
+         "label": "日支と刑",
+         "condition": "流運の地支が生まれた日の日支に作用する"
+        }
+       ],
+       "detail": "四柱推命　年支丑から見直し「日支と刑」（日支戌／2021年2月3日の立春〜2022年2月4日の立春）"
       },
       {
        "family": "timeline-v3-event",
@@ -118,7 +148,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2027年・2035年です。",
+     "body": "この先で、関係が動きやすいと読む年は2027年・2029年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -130,21 +160,52 @@
      "detail": "年柱辛丑・年干の十神＝正官"
     },
     {
+     "family": "relationship-rules",
+     "system": "四柱推命",
+     "relationship": [
+      {
+       "rule": "day_review",
+       "purpose": "review",
+       "system": "四柱推命",
+       "origin": {
+        "id": "bazi:2021-02-03T14:58:48.000Z:年支丑",
+        "label": "年支丑"
+       },
+       "natal": [
+        "日支戌"
+       ],
+       "period": {
+        "calendar": "solar-year",
+        "start": "2021-02-03T14:58:48.000Z",
+        "endExclusive": "2022-02-03T20:50:47.000Z",
+        "label": "2021年2月3日の立春〜2022年2月4日の立春"
+       },
+       "label": "日支と刑",
+       "condition": "流運の地支が生まれた日の日支に作用する"
+      }
+     ],
+     "detail": "四柱推命　年支丑から見直し「日支と刑」（日支戌／2021年2月3日の立春〜2022年2月4日の立春）"
+    },
+    {
      "family": "timeline-v3-event",
      "system": "四柱推命",
      "detail": "TL3-R2：年支丑が日支戌と刑"
     }
    ],
    "overlap": true,
+   "match": "full",
    "nextYears": [
     2027,
-    2035
+    2029
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2021,
+    "baziYears": [
+     2021
+    ],
     "hits": [
      "TL3-R2"
     ]
@@ -206,15 +267,19 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
     2032,
     2036
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2024,
+    "baziYears": [
+     2024
+    ],
     "hits": [
      "TL3-M2"
     ]

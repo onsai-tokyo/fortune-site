@@ -3,13 +3,18 @@
  * Spec: docs/timeline-v3/IMPLEMENTATION.md §3–§5. Do not add or re-weight rules without the
  * validation procedure in §9 (rules must be fixed BEFORE looking at new event data).
  */
-import { canonicalLifeEvents, type LifeEvent } from './eventKinds.js'
+import { canonicalLifeEvents, relationshipPeriod, type LifeEvent } from './eventKinds.js'
 import { natalContext, pillars, type AnnualContext, type NatalContext } from '../annual3600/engine.js'
 import { resolveAnnualInput } from '../annual3600/inputPolicy.js'
 import { cycleIndex } from '../annual3600/catalog.js'
-import { calcTenGod } from '../../divination/index.js'
+import { annualContextNotes, baziStrength, branchRelations, branchesClash, spouseGodsFor, tenGod } from '../../divination/bazi.js'
+import { evidencePeriod, solarYearPeriod } from '../../divination/calendar.js'
+import { baziRelationshipEvidence, hasFormalizationEvidence, hasRelationshipProgressPattern, type RelationshipEvidence } from '../../divination/relationshipEvidence.js'
 import { resolveSpouseTimeZone } from '../personality/birthContext.js'
-import { antardashaOverlap, doubleTransitMonths, mahadashaStarts, vedicNatal, type DashaLord, type DashaPeriod, type VedicNatal } from './vedic.js'
+import { antardashaOverlap, houseTransit, mahadashaStarts, qualifiesHouseTransit, vedicNatal, type DashaLord, type DashaPeriod, type HouseTransit, type VedicNatal } from './vedic.js'
+
+export { branchRelations, tenGod } from '../../divination/bazi.js'
+export type { BranchRelation } from '../../divination/bazi.js'
 
 export type RelationshipStatus = 'partnered' | 'single' | 'married'
 /** v2.23: what the person registered with the meeting year is to them (the couple label). Only the wording changes. */
@@ -19,9 +24,11 @@ export interface TimelineV3Input extends AnnualContext {
   relationshipStatus?: RelationshipStatus
   /** v2.13: the person's own past events (年表). v2.16: starts and marriages also open life-stage windows. */
   lifeEvents?: LifeEvent[]
-  /** v2.19: year the current relationship began (e.g. the meeting year of the registered partner). Used with relationshipStatus 'partnered'. */
+  /** Dated transitions explicitly associated with the selected partner. */
+  partnerEvents?: LifeEvent[]
+  /** Meeting year of the registered partner. It bounds the relationship history. */
   partnerSince?: number
-  /** v2.23: the kind of that relationship (片思い crush・お付き合い中/婚約中 partnered・復縁希望/元恋人 former・夫婦 married). Without it, partnerSince counts only when relationshipStatus is partnered. */
+  /** How the registered partner is related to the person. */
   partnerKind?: PartnerKind
   /** v2.24: the registered partner's birth data (same fields as the couple timeline). With partnerSince, the dating-window line follows the two people's fortune. */
   partnerBirth?: { birthDate?: string; birthTime?: string; birthplace?: string; gender?: string; birthTimeZone?: string }
@@ -34,42 +41,17 @@ export interface TimelineV3Input extends AnnualContext {
 }
 export type Strength = 'quiet' | 'hint' | 'active' | 'major'
 export type Theme = 'trust' | 'relationship' | 'career' | 'move' | 'hint' | 'quiet'
-export type BranchRelation = '冲' | '破' | '害' | '刑' | '自刑' | '六合' | '三合'
-
-const STEMS = '甲乙丙丁戊己庚辛壬癸'
-const pair = (t: string[], a: string, b: string) => t.includes(a + b) || t.includes(b + a)
-const CLASH = ['子午', '丑未', '寅申', '卯酉', '辰戌', '巳亥']
-const BREAK = ['子酉', '丑辰', '寅亥', '卯午', '巳申', '未戌']
-const HARM = ['子未', '丑午', '寅巳', '卯辰', '申亥', '酉戌']
-const PUNISH = ['寅巳', '巳申', '丑戌', '戌未', '子卯']
-const SELF_PUNISH = ['辰', '午', '酉', '亥']
-const SIX_COMBINE = ['子丑', '寅亥', '卯戌', '辰酉', '巳申', '午未']
-const TRINES = ['申子辰', '寅午戌', '亥卯未', '巳酉丑']
-const STEM_COMBINE = ['甲己', '乙庚', '丙辛', '丁壬', '戊癸']
 /** 駅馬: key = natal branch, value = annual branch that is the travelling horse. */
 const HORSE: Record<string, string> = { 申: '寅', 子: '寅', 辰: '寅', 寅: '申', 午: '申', 戌: '申', 巳: '亥', 酉: '亥', 丑: '亥', 亥: '巳', 卯: '巳', 未: '巳' }
-
-/** Branch relations of annual branch `b` against natal branch `a`, in fixed priority order. */
-export function branchRelations(a: string, b: string): BranchRelation[] {
-  const out: BranchRelation[] = []
-  if (pair(CLASH, a, b)) out.push('冲')
-  if (pair(BREAK, a, b)) out.push('破')
-  if (pair(HARM, a, b)) out.push('害')
-  if (pair(PUNISH, a, b)) out.push('刑')
-  if (a === b && SELF_PUNISH.includes(a)) out.push('自刑')
-  if (pair(SIX_COMBINE, a, b)) out.push('六合')
-  if (a !== b && TRINES.some(g => g.includes(a) && g.includes(b))) out.push('三合')
-  return out
-}
-const DISRUPT: BranchRelation[] = ['冲', '破', '害', '刑', '自刑']
-export const tenGod = (dayStem: string, stem: string) => calcTenGod(STEMS.indexOf(dayStem), STEMS.indexOf(stem))
 
 export interface SignalHit { id: string; points: number; tier: 'A' | 'B' | 'C'; system: '四柱推命' | 'インド占星術'; detail: string; terms: string[] }
 export interface YearSignals {
   year: number; age: number; pillar: string; tenGod: string
-  relationship: { score: number; hits: SignalHit[]; r1Periods: DashaPeriod[]; dt7: boolean }
+  relationship: { score: number; hits: SignalHit[]; r1Periods: DashaPeriod[]; dt7: boolean; evidence: RelationshipEvidence[]; formalization: boolean }
   career: { score: number; hits: SignalHit[] }
   move: { score: number; hits: SignalHit[] }
+  transits: { partnership?: HouseTransit; work?: HouseTransit; home?: HouseTransit }
+  yearContext: string[]
   chapterStarts: Array<{ kind: 'daiun' | 'mahadasha'; label: string; start: number; pillar?: string; lord?: DashaLord }>
 }
 export interface TimelineContext {
@@ -78,18 +60,22 @@ export interface TimelineContext {
   birthYear: number
   natal: NatalContext
   vedic: VedicNatal | null
-  partnerGods: string[] | null
+  partnerGods: string[]
+  strength: ReturnType<typeof baziStrength>
   /** true when the 大運 decades were computed from a noon approximation (no birth time); start dates are ±2 months. */
   decadesApprox?: boolean
 }
 
-export function timelineContext(raw: TimelineV3Input): TimelineContext | null {
+export function timelineContext(raw: TimelineV3Input, nowYear = 2100): TimelineContext | null {
   // Drop undefined keys so the stored input (card meta) is canonical and JSON-stable.
-  const events = canonicalLifeEvents(raw.lifeEvents, Number(raw.birthDate?.slice(0, 4)))
-  const since = Number.isInteger(raw.partnerSince) && raw.partnerSince! >= Number(raw.birthDate?.slice(0, 4)) && raw.partnerSince! <= 2100 ? raw.partnerSince : undefined
+  const birthYear = Number(raw.birthDate?.slice(0, 4))
+  const eventCutoff = Math.min(nowYear, 2100)
+  const events = canonicalLifeEvents(raw.lifeEvents, birthYear, eventCutoff)
+  const partnerEvents = canonicalLifeEvents(raw.partnerEvents, birthYear, eventCutoff)
+  const since = Number.isInteger(raw.partnerSince) && raw.partnerSince! >= birthYear && raw.partnerSince! <= 2100 ? raw.partnerSince : undefined
   // partnerBirth is never kept (v2.24: only the derived window tones are stored)
-  const input = Object.fromEntries(Object.entries({ ...resolveAnnualInput(raw), partnerBirth: undefined, relationshipStatus: raw.relationshipStatus, lifeEvents: events.length ? events : undefined, partnerSince: since, partnerKind: since !== undefined && PARTNER_KINDS.includes(raw.partnerKind as PartnerKind) ? raw.partnerKind : undefined, partnerTones: since !== undefined ? validTones(raw.partnerTones, since) : undefined }).filter(([, v]) => v !== undefined)) as TimelineV3Input
-  let natal = natalContext(input)
+  const input = Object.fromEntries(Object.entries({ ...resolveAnnualInput(raw), partnerBirth: undefined, relationshipStatus: raw.relationshipStatus, lifeEvents: events.length ? events : undefined, partnerEvents: partnerEvents.length ? partnerEvents : undefined, partnerSince: since, partnerKind: PARTNER_KINDS.includes(raw.partnerKind as PartnerKind) ? raw.partnerKind : undefined, partnerTones: since !== undefined ? validTones(raw.partnerTones, since) : undefined }).filter(([, v]) => v !== undefined)) as TimelineV3Input
+  let natal = natalContext(input, true)
   if (!natal || natal.dayIndex < 0 || !natal.natal.day) return null
   const gender = input.gender === 'female' || input.gender === 'male' ? input.gender : null
   const hasTime = typeof input.birthTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime)
@@ -107,8 +93,8 @@ export function timelineContext(raw: TimelineV3Input): TimelineContext | null {
     const [h, mi] = input.birthTime!.split(':').map(Number)
     vedic = vedicNatal(new Date(Date.UTC(y, m - 1, d, h - 9, mi)), input.birthplace)
   }
-  const partnerGods = gender === 'female' ? ['正官', '偏官'] : gender === 'male' ? ['正財', '偏財'] : null
-  const ctx: TimelineContext = { input, gender, birthYear: Number(input.birthDate!.slice(0, 4)), natal, vedic, partnerGods, decadesApprox }
+  const ctx: TimelineContext = { input, gender, birthYear, natal, vedic, partnerGods: spouseGodsFor(gender),
+    strength: baziStrength(natal.natal), decadesApprox }
   // v2.24: the partner's birth data is used once, here, to fix the window tones; it is not kept in the stored input
   if (since !== undefined && !input.partnerTones && typeof raw.partnerBirth?.birthDate === 'string' && !pairToneResolver) {
     throw new Error('timelineV3: partnerBirth needs the pair-tone resolver — import the v3 functions from timelineV3/index.ts (or load couple.ts) before building the context')
@@ -139,7 +125,15 @@ function validTones(t: unknown, since: number): Record<string, StageTone> | unde
   return Object.keys(out).length ? out : undefined
 }
 
-const COLUMN_LABEL: Record<string, string> = { year: '年柱', month: '月柱', day: '日柱', hour: '時柱' }
+/** The same natal branches and known mid-year 大運 are used for 三合 in scoring and evidence. */
+export function annualBranchRelations(ctx: TimelineContext, year: number, natalBranch: string, annualBranch: string) {
+  const mid = Date.UTC(year, 6, 1, -9)
+  const decade = ctx.decadesApprox ? undefined : ctx.natal.decades.find(d => d.start <= mid && mid < d.end)
+  return branchRelations(natalBranch, annualBranch, [
+    ...Object.values(ctx.natal.natal).map(pillar => pillar?.[1]),
+    decade?.pillar[1],
+  ])
+}
 
 const SIGNAL_CACHE = new WeakMap<TimelineContext, Map<number, YearSignals>>()
 const BASE_CACHE = new WeakMap<TimelineContext, Map<number, ReturnType<typeof baseDecisionUncached>>>()
@@ -154,6 +148,10 @@ function yearSignalsUncached(ctx: TimelineContext, year: number): YearSignals {
   const pillar = pillars[cycleIndex(year)]
   const god = tenGod(day[0], pillar[0])
   const rel: SignalHit[] = [], car: SignalHit[] = [], mov: SignalHit[] = []
+  const evidence = baziRelationshipEvidence(n, ctx.partnerGods, pillar, solarYearPeriod(year))
+  const formalization = Boolean(n.year && n.month && hasFormalizationEvidence(evidence))
+  const transits = ctx.vedic ? { partnership: houseTransit(ctx.vedic, 7, year),
+    work: houseTransit(ctx.vedic, 10, year), home: houseTransit(ctx.vedic, 4, year) } : {}
   let r1Periods: DashaPeriod[] = []
 
   // R1 (A, +3 / male +2 tier B): partner-karaka antardasha overlapping >= 90 days of the calendar year.
@@ -166,51 +164,47 @@ function yearSignalsUncached(ctx: TimelineContext, year: number): YearSignals {
       r1Periods = o.periods
       rel.push({ id: 'TL3-R1', points: ctx.gender === 'female' ? 3 : 2, tier: ctx.gender === 'female' ? 'A' : 'B', system: 'インド占星術',
         detail: `ヴィムショッタリ・ダシャー：${lord === 'Jupiter' ? '木星' : '金星'}のアンタルダシャー`, terms: [] })
+      const label = lord === 'Jupiter' ? '木星' : '金星'
+      for (const period of o.periods) evidence.push({
+        rule: 'partner_period', purpose: 'progress', system: 'インド占星術', label: `${label}のアンタルダシャー`,
+        origin: { id: `vimshottari:${period.start}:${lord}`, label: `${label}のアンタルダシャー` },
+        natal: ['出生時の月の位置'], period: evidencePeriod('vimshottari', period.start, period.end),
+        condition: '配偶者を表す天体の副周期が日本時間の暦年に90日以上重なる',
+      })
     }
   }
   // R2 (C, +1; was B, +2 before v2.9): annual branch disrupts the day branch (spouse palace).
   // v2.9 celebrity back-test: 1.1x (first 24 people) and 0.75x (48 new people) vs chance, so on its own it only gives a hint year.
-  const r2 = branchRelations(day[1], pillar[1]).filter(r => DISRUPT.includes(r))
+  const r2 = branchRelations(day[1], pillar[1]).filter(r => r !== '六合' && r !== '三合')
   if (r2.length) rel.push({ id: 'TL3-R2', points: 1, tier: 'C', system: '四柱推命', detail: `年支${pillar[1]}が日支${day[1]}と${r2.join('・')}`, terms: ['年支', '日支', ...r2.filter(r => r !== '自刑')] })
   // R3 (A, +3; was B, +2 before v2.8): annual stem combines away a visible natal partner star (day stem excluded).
   // v2.8 celebrity back-test: 2.1x vs chance (p≈0.03), the strongest single rule.
-  if (ctx.partnerGods) {
-    for (const col of ['year', 'month', 'hour'] as const) {
-      const p = n[col]
-      if (!p) continue
-      const g = tenGod(day[0], p[0])
-      if (ctx.partnerGods.includes(g) && pair(STEM_COMBINE, p[0], pillar[0])) {
-        rel.push({ id: 'TL3-R3', points: 3, tier: 'A', system: '四柱推命', detail: `年干${pillar[0]}が${COLUMN_LABEL[col]}の${g}${p[0]}と干合`, terms: ['干合', g] })
-        break
-      }
-    }
-    // R4 (annual stem is the partner star) was removed from the score in v2.9: 1.1x and 0.64x vs chance in the two
-    // celebrity sets. The year's ten-god texts still mention the partner star (tenGods.*.partnerNote).
-  }
+  const natalUnion = evidence.find(hit => hit.rule === 'natal_spouse_union')
+  if (natalUnion) rel.push({ id: 'TL3-R3', points: 3, tier: 'A', system: '四柱推命', detail: natalUnion.label, terms: ['干合'] })
   // R5 (C, +2; added in v2.10): the year branch is 天喜 (喜びごとの星) of the birth-year branch. Time-independent.
   // Chosen from 15 time-independent candidates as the only one that held in both celebrity sets (1.65x, 1.45x);
   // provisional until confirmed on a third data set (docs/timeline-v3/VALIDATION.md §1d).
-  if (n.year) {
-    const BRS = '子丑寅卯辰巳午未申酉戌亥'
-    const hl = BRS[(15 - BRS.indexOf(n.year[1])) % 12], tx = BRS[(BRS.indexOf(hl) + 6) % 12]
-    if (pillar[1] === tx) rel.push({ id: 'TL3-R5', points: 2, tier: 'C', system: '四柱推命', detail: `年支${pillar[1]}が天喜`, terms: [] })
-  }
-  const dt7 = ctx.vedic ? doubleTransitMonths(ctx.vedic, 7, year) >= 3 : false
+  const joy = evidence.find(hit => hit.rule === 'heavenly_joy')
+  if (joy) rel.push({ id: 'TL3-R5', points: 2, tier: 'C', system: '四柱推命', detail: joy.label, terms: [] })
+  // A shared branch can describe progress without authorizing a marriage label.
+  if (hasRelationshipProgressPattern(evidence) && !natalUnion) rel.push({ id: 'TL3-R6', points: 3, tier: 'B', system: '四柱推命',
+    detail: '配偶者星と日支または年柱の組み合わせが進展を示す', terms: [] })
+  const dt7 = qualifiesHouseTransit(transits.partnership)
 
   // Career (B, candidate): C1 officer/resource year, C2 month-branch interaction, C3 double transit on 10th.
   if (['正官', '偏官', '正印', '偏印'].includes(god)) car.push({ id: 'TL3-C1', points: 1, tier: 'B', system: '四柱推命', detail: `年干${pillar[0]}が${god}`, terms: [god === '正印' ? '印綬' : god] })
   if (n.month) {
-    const c2 = branchRelations(n.month[1], pillar[1])
+    const c2 = annualBranchRelations(ctx, year, n.month[1], pillar[1])
     if (c2.length) car.push({ id: 'TL3-C2', points: 1, tier: 'B', system: '四柱推命', detail: `年支${pillar[1]}が月支${n.month[1]}と${c2.join('・')}`, terms: ['年支', '月支'] })
   }
-  if (ctx.vedic && doubleTransitMonths(ctx.vedic, 10, year) >= 3) car.push({ id: 'TL3-C3', points: 1, tier: 'B', system: 'インド占星術', detail: '木星と土星のダブルトランジット：10室', terms: ['ハウス'] })
+  if (qualifiesHouseTransit(transits.work)) car.push({ id: 'TL3-C3', points: 1, tier: 'B', system: 'インド占星術', detail: '木星と土星が第10室の同じ対象に作用', terms: ['ハウス'] })
 
   // Move (B, candidate): M1 travelling horse, M2 clash with day/year branch, M3 double transit on 4th.
   const horse = [HORSE[day[1]], n.year ? HORSE[n.year[1]] : undefined].includes(pillar[1])
   if (horse) mov.push({ id: 'TL3-M1', points: 1, tier: 'B', system: '四柱推命', detail: `年支${pillar[1]}が駅馬`, terms: ['年支'] })
-  const clashTargets = [day[1], n.year?.[1]].filter((b): b is string => !!b && pair(CLASH, b, pillar[1]))
+  const clashTargets = [day[1], n.year?.[1]].filter((b): b is string => !!b && branchesClash(b, pillar[1]))
   if (clashTargets.length) mov.push({ id: 'TL3-M2', points: 1, tier: 'B', system: '四柱推命', detail: `年支${pillar[1]}が${clashTargets.join('・')}と冲`, terms: ['年支', '冲'] })
-  if (ctx.vedic && doubleTransitMonths(ctx.vedic, 4, year) >= 3) mov.push({ id: 'TL3-M3', points: 1, tier: 'B', system: 'インド占星術', detail: '木星と土星のダブルトランジット：4室', terms: ['ハウス'] })
+  if (qualifiesHouseTransit(transits.home)) mov.push({ id: 'TL3-M3', points: 1, tier: 'B', system: 'インド占星術', detail: '木星と土星が第4室の同じ対象に作用', terms: ['ハウス'] })
 
   // Chapter starts inside the calendar year (JST).
   const ys = Date.UTC(year, 0, 1, -9), ye = Date.UTC(year + 1, 0, 1, -9)
@@ -222,7 +216,9 @@ function yearSignalsUncached(ctx: TimelineContext, year: number): YearSignals {
 
   const sum = (h: SignalHit[]) => h.reduce((s, x) => s + x.points, 0)
   return { year, age: year - ctx.birthYear, pillar, tenGod: god,
-    relationship: { score: sum(rel), hits: rel, r1Periods, dt7 }, career: { score: sum(car), hits: car }, move: { score: sum(mov), hits: mov }, chapterStarts }
+    relationship: { score: sum(rel), hits: rel, r1Periods, dt7, evidence, formalization },
+    career: { score: sum(car), hits: car }, move: { score: sum(mov), hits: mov }, transits,
+    yearContext: annualContextNotes(day, pillar, ctx.strength), chapterStarts }
 }
 
 /** Fixed window for per-decade caps: the 大運 decade containing Jul 1, else the age decade. */
@@ -245,7 +241,7 @@ export function selectedInWindow(ctx: TimelineContext, year: number, kind: 'care
   const w = capWindow(ctx, year)
   const rows: Array<{ year: number; score: number }> = []
   for (let y = w.start; y <= w.end; y++) {
-    if (y < 1952 || y > 2100) continue
+    if (y < 1952 || y > 2100 || capWindow(ctx, y).id !== w.id) continue
     const s = yearSignals(ctx, y)[kind].score
     if (s >= THRESHOLDS[kind]) rows.push({ year: y, score: s })
   }
@@ -263,6 +259,7 @@ export interface YearDecision {
   move: boolean
   lifeTurn: 'chapter' | 'convergence' | null
   marriage: boolean
+  marriageEligible: boolean
   ageBand: 'child' | 'teen' | 'adult'
   /** v2.16 life-stage window (age, years since the relationship began, years since marriage); null outside a window */
   stage: LifeStage | null
@@ -272,39 +269,36 @@ export interface YearDecision {
  * v2.16 life-stage windows (VALIDATION.md §1k: age and relationship length carry the timing information that the
  * astrological signals alone do not). Windows, from the person's own 年表 before the year when available:
  *   married: 3–7 years after the latest marriage that has not ended (years when the relationship is most often reviewed)
- *   dating : 1–3 years after the latest start / encounter / reunion that has not ended (when the form of a relationship is decided)
+ *   dating : 1–3 years after the latest start / reunion that has not ended (when the form of a relationship is decided)
  *   age    : otherwise ages 26–34 (the years in which most first marriages fall)
  */
-export interface LifeStage { kind: 'age' | 'dating' | 'married'; k: number; since?: number; /** v2.23: the window starts at the registered meeting year of this kind of relationship */ via?: PartnerKind }
+export interface LifeStage { kind: 'age' | 'dating' | 'married'; k: number; since?: number; /** Relationship label used to select the wording. */ via?: PartnerKind }
 export const STAGE = { ageFrom: 26, ageTo: 34, datingFrom: 1, datingTo: 3, marriedFrom: 3, marriedTo: 7 } as const
 export function lifeStage(ctx: TimelineContext, year: number): LifeStage | null {
   const age = year - ctx.birthYear
   if (age < 18) return null
-  // the registered partner's meeting year counts as the start of a relationship: with partnerKind for any romantic label
-  // (v2.23, wording only differs), without it for partnered people only (v2.19)
-  const via: PartnerKind | undefined = ctx.input.partnerSince ? ctx.input.partnerKind ?? (ctx.input.relationshipStatus === 'partnered' ? 'partnered' : undefined) : undefined
-  const extra = via ? [{ year: ctx.input.partnerSince!, kind: 'encounter' as const }] : []
-  const prev = [...(ctx.input.lifeEvents ?? []), ...extra].filter(e => e.year < year && ['encounter', 'start', 'reunion', 'marriage', 'breakup', 'divorce'].includes(e.kind)).sort((p, q) => p.year - q.year)
-  const last = prev.at(-1)
-  if (last?.kind === 'marriage') {
-    const k = year - last.year
-    return k >= STAGE.marriedFrom && k <= STAGE.marriedTo ? { kind: 'married', k, since: last.year } : null
+  const period = ownRelationshipPeriod(ctx, year)
+  if (period?.kind === 'married') {
+    const k = year - period.since
+    return k >= STAGE.marriedFrom && k <= STAGE.marriedTo ? { kind: 'married', k, since: period.since } : null
   }
-  if (last && ['encounter', 'start', 'reunion'].includes(last.kind)) {
-    // the relationship began at the earliest start of the current run (encounter -> start counts as one relationship)
-    let i = prev.length - 1
-    while (i > 0 && ['encounter', 'start', 'reunion'].includes(prev[i - 1].kind)) i--
-    const k = year - prev[i].year
-    if (k >= STAGE.datingFrom && k <= STAGE.datingTo) return { kind: 'dating', k, since: prev[i].year, ...(via && prev[i].year === ctx.input.partnerSince ? { via } : {}) }
+  if (period?.kind === 'dating' && !['crush', 'former', 'married'].includes(ctx.input.partnerKind ?? '')) {
+    const k = year - period.since
+    if (k >= STAGE.datingFrom && k <= STAGE.datingTo) return { kind: 'dating', k, since: period.since, ...(ctx.input.partnerKind === 'partnered' ? { via: ctx.input.partnerKind } : {}) }
   }
   return age >= STAGE.ageFrom && age <= STAGE.ageTo ? { kind: 'age', k: age } : null
 }
 
-function regularMarriage(ctx: TimelineContext, year: number) {
-  const b = baseDecision(ctx, year)
-  const stageBonus = b.stage && b.stage.kind !== 'married' ? 1 : 0
-  return b.theme === 'relationship' && b.s.relationship.score + (b.s.relationship.dt7 ? 1 : 0) + stageBonus >= THRESHOLDS.marriage
+function ownRelationshipPeriod(ctx: TimelineContext, beforeYear: number) {
+  const { partnerEvents, partnerSince, partnerKind, lifeEvents } = ctx.input
+  return relationshipPeriod(partnerEvents ?? (partnerSince !== undefined || partnerKind ? [] : lifeEvents ?? []), beforeYear)
 }
+
+const PROGRESS_SIGNALS = new Set(['TL3-R1', 'TL3-R3', 'TL3-R6'])
+export function relationshipProgressScore(hits: SignalHit[]) {
+  return hits.reduce((sum, hit) => sum + (PROGRESS_SIGNALS.has(hit.id) ? hit.points : 0), 0)
+}
+
 function baseDecision(ctx: TimelineContext, year: number) {
   let m = BASE_CACHE.get(ctx); if (!m) BASE_CACHE.set(ctx, m = new Map())
   let v = m.get(year); if (!v) m.set(year, v = baseDecisionUncached(ctx, year))
@@ -335,7 +329,7 @@ export function decideYear(ctx: TimelineContext, year: number): YearDecision {
   if (!lt && b.strength === 'major' && (b.career || b.move)) {
     const rows: Array<{ year: number; chapter: boolean; score: number }> = []
     for (let y = w.start; y <= w.end; y++) {
-      if (y < 1952 || y > 2100) continue
+      if (y < 1952 || y > 2100 || capWindow(ctx, y).id !== w.id) continue
       const x = y === year ? b : baseDecision(ctx, y)
       if (x.s.chapterStarts.length) rows.push({ year: y, chapter: true, score: 100 })
       else if (x.strength === 'major' && (x.career || x.move)) rows.push({ year: y, chapter: false, score: x.s.relationship.score })
@@ -346,13 +340,15 @@ export function decideYear(ctx: TimelineContext, year: number): YearDecision {
   const age = b.s.age
   const ageBand = age < 13 ? 'child' : age < 18 ? 'teen' : 'adult'
   const status = ctx.input.relationshipStatus
-  // 婚期: partnered, a relationship year, and astro points (+1 inside a dating / age window, +1 for the 7th-house double transit) >= 3
-  // v2.25: 婚期 is only the year that meets the regular condition. The v2.19 guarantee (the best year of the dating
-  // window named 婚期 when none qualified) was removed: on 362 people with a known dating start, the 婚期 year matched
-  // the marriage year no better than chance (0.98x, VALIDATION.md §1n). The dating-window tag and line stay.
-  const marriage = ageBand === 'adult' && status === 'partnered' && regularMarriage(ctx, year)
+  const period = relationshipPeriod(ctx.input.partnerEvents ?? [], year + 1)
+  const { partnerKind, partnerSince } = ctx.input
+  const withinRelationship = (!partnerKind || partnerKind === 'partnered')
+    && (partnerSince === undefined || year >= partnerSince)
+    && (!period || period.kind === 'dating')
+  const marriageEligible = ageBand === 'adult' && status === 'partnered' && withinRelationship
+  const marriage = marriageEligible && b.s.relationship.formalization
   const theme = b.theme, strength = b.strength
-  return { signals: b.s, theme, strength, career: b.career, move: b.move, lifeTurn: lt, marriage, ageBand, stage: b.stage }
+  return { signals: b.s, theme, strength, career: b.career, move: b.move, lifeTurn: lt, marriage, marriageEligible, ageBand, stage: b.stage }
 }
 
 export type MovementQuality = 'grow' | 'shake' | 'mixed' | 'pull'
@@ -368,7 +364,7 @@ export type MovementQuality = 'grow' | 'shake' | 'mixed' | 'pull'
  */
 export function wordingQuality(d: YearDecision, past: boolean): MovementQuality | null {
   const q = movementQuality(d.signals.relationship.hits.map(h => h.id))
-  if (d.theme === 'relationship' && d.strength === 'major' && !(d.marriage && !past)) return 'mixed'
+  if (q !== 'shake' && d.theme === 'relationship' && d.strength === 'major' && !(d.marriage && !past)) return 'mixed'
   return q
 }
 /**
@@ -381,17 +377,18 @@ export function toneOf(theme: 'moving' | 'trust' | 'quiet', quality: MovementQua
   if (marriage) return major ? 'both' : 'forward'
   if (theme === 'trust') return 'review'
   if (theme !== 'moving') return 'steady'
-  return major || quality === 'mixed' ? 'both' : quality === 'shake' ? 'review' : quality === 'grow' || quality === 'pull' ? 'forward' : 'steady'
+  if (quality === 'shake') return 'review'
+  return major || quality === 'mixed' ? 'both' : quality === 'grow' || quality === 'pull' ? 'forward' : 'steady'
 }
 export function stageTone(d: YearDecision, past: boolean): StageTone {
   return toneOf(d.theme === 'relationship' ? 'moving' : d.theme === 'trust' ? 'trust' : 'quiet', d.theme === 'relationship' ? wordingQuality(d, past) : null, d.marriage, d.strength === 'major')
 }
 export function movementQuality(hitIds: string[]): MovementQuality | null {
   const r1 = hitIds.includes('TL3-R1'), r2 = hitIds.includes('TL3-R2')
-  if (r1 && r2) return 'mixed'
+  if (r2 && hitIds.some(id => PROGRESS_SIGNALS.has(id))) return 'mixed'
   if (r1) return 'grow'
   if (r2) return 'shake'
-  if (hitIds.includes('TL3-R3')) return 'pull'
+  if (hitIds.includes('TL3-R3') || hitIds.includes('TL3-R6')) return 'pull'
   if (hitIds.includes('TL3-R5')) return 'grow'
   return null
 }

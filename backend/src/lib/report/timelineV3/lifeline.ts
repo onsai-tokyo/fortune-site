@@ -9,6 +9,7 @@
 import type { ReportCardEvidence } from '../../reportCards.js'
 import { yearSignals, type TimelineContext, type YearDecision } from './signals.js'
 import { readFileSync } from 'node:fs'
+import { baziYearsForEvent } from './eventDates.js'
 import type { LifeEvent } from './eventKinds.js'
 
 let EP: any
@@ -34,9 +35,9 @@ export function lifeLines(ctx: TimelineContext, d: YearDecision, year: number, n
     out.inYear = here.length === 1 && here[0].month ? fill(T.inYearMonth, { month: here[0].month, labels }) : fill(T.inYear, { labels })
     const primary = [...here].sort((a, b) => FAMILY_ORDER.indexOf(E.kinds[a.kind].family) - FAMILY_ORDER.indexOf(E.kinds[b.kind].family))[0]
     const kind = E.kinds[primary.kind]
-    if (kind.direction !== 'other') {
-      const baziYear = primary.month === 1 ? year - 1 : year
-      const god = yearSignals(ctx, baziYear).tenGod
+    const baziYears = baziYearsForEvent(primary)
+    if (kind.direction !== 'other' && baziYears.length === 1) {
+      const god = yearSignals(ctx, baziYears[0]).tenGod
       out.reading = String(E.readings[god][kind.direction]).split(/(?<=。)/)[1] ?? null
     }
     if (year < nowYear) { const list: string[] = T.reflection[kind.family]; out.reflection = fill(list[year % list.length], { label: T.short[primary.kind] }) }
@@ -65,14 +66,12 @@ export function lifeLines(ctx: TimelineContext, d: YearDecision, year: number, n
 
 export interface PairLifeLines { inYear: string | null; anchor: string | null; reflection: string | null; evidence: ReportCardEvidence[] }
 /**
- * Couple view (v2.14): only YOUR relationship events from the meeting year on are used (earlier ones may concern someone
- * else; the partner's own 年表 is unknown). Encounters are left out (the meeting year is its own input). Not used for
- * crush / friend / family. Wording only.
+ * Couple view: only events explicitly tied to this partner affect the story. The meeting year has its own input.
  */
 export function pairLifeLines(a: TimelineContext, status: string, meetingYear: number | null, pairMoving: boolean, year: number, nowYear: number): PairLifeLines | null {
   if (meetingYear === null || !['partnered', 'engaged', 'married', 'former'].includes(status)) return null
   const E = eventParts(), T = E.timeline
-  const evs: LifeEvent[] = (a.input.lifeEvents ?? []).filter(e => e.year >= meetingYear && e.year <= nowYear && E.kinds[e.kind].family === 'relationship' && e.kind !== 'encounter')
+  const evs: LifeEvent[] = (a.input.partnerEvents ?? []).filter(e => e.year >= meetingYear && e.year <= nowYear && E.kinds[e.kind].family === 'relationship' && e.kind !== 'encounter')
   const out: PairLifeLines = { inYear: null, anchor: null, reflection: null, evidence: [] }
   const here = evs.filter(e => e.year === year)
   if (here.length) {

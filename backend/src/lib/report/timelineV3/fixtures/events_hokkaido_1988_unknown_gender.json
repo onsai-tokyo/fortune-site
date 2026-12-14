@@ -24,7 +24,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2012年に、交際の始まりがありました。",
+     "body": "2012年に、交際の始まりがありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -48,7 +48,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2037年です。",
+     "body": "この先15年の中では、同じ分野で大きく動くと読む年は出ていません。穏やかに積み重ねていける流れです。",
      "evidence": [],
      "termGloss": []
     }
@@ -61,14 +61,16 @@
     }
    ],
    "overlap": false,
-   "nextYears": [
-    2037
-   ],
+   "match": "none",
+   "nextYears": [],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2012,
+    "baziYears": [
+     2012
+    ],
     "hits": []
    }
   },
@@ -80,13 +82,13 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2018年に、仕事の変化がありました。",
+     "body": "2018年に、仕事の変化がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
     {
      "heading": "命式から見たこの年",
-     "body": "時系列の判定では、この年は仕事の転機の候補には入っていませんでした。判定に出ない年にも、仕事の変化は起こります。一方で、この年には次のような動きもありました。インド占星術では、木星と土星がそろって仕事の部屋に影響する年でした。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
+     "body": "この出来事は、時系列で「仕事や役割が動きやすい」と読む年と重なっています。この出来事に関わる天体の通過日の前後2か月を照合しました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
      "evidence": [
       {
        "family": "timeline-v3-event",
@@ -94,9 +96,40 @@
        "detail": "年柱戊戌・年干の十神＝正財"
       },
       {
-       "family": "timeline-v3-event",
-       "system": "インド占星術",
-       "detail": "TL3-C3：木星と土星のダブルトランジット：10室"
+       "family": "western-transit",
+       "system": "西洋占星術",
+       "westernTransit": {
+        "kind": "aspect",
+        "planet": "土星",
+        "target": "土星",
+        "angle": 0,
+        "orb": 1.5,
+        "exact": [
+         {
+          "at": "2017-02-22T07:15:35.000Z",
+          "motion": "direct"
+         },
+         {
+          "at": "2017-05-20T12:53:43.000Z",
+          "motion": "retrograde"
+         },
+         {
+          "at": "2017-11-17T21:13:34.000Z",
+          "motion": "direct"
+         }
+        ],
+        "windows": [
+         {
+          "start": "2017-02-03T06:00:21.000Z",
+          "end": "2017-06-11T07:22:39.000Z"
+         },
+         {
+          "start": "2017-11-03T02:44:30.000Z",
+          "end": "2017-12-01T10:05:25.000Z"
+         }
+        ]
+       },
+       "detail": "西洋占星術　土星と出生図の土星が合。正確な通過は2017年2月22日（順行）、2017年5月20日（逆行）、2017年11月18日（順行）。接近から離脱は2017年2月3日〜2017年6月11日、2017年11月3日〜2017年12月1日。通過日の前後2か月で照合。"
       }
      ],
      "termGloss": []
@@ -121,23 +154,58 @@
      "detail": "年柱戊戌・年干の十神＝正財"
     },
     {
-     "family": "timeline-v3-event",
-     "system": "インド占星術",
-     "detail": "TL3-C3：木星と土星のダブルトランジット：10室"
+     "family": "western-transit",
+     "system": "西洋占星術",
+     "westernTransit": {
+      "kind": "aspect",
+      "planet": "土星",
+      "target": "土星",
+      "angle": 0,
+      "orb": 1.5,
+      "exact": [
+       {
+        "at": "2017-02-22T07:15:35.000Z",
+        "motion": "direct"
+       },
+       {
+        "at": "2017-05-20T12:53:43.000Z",
+        "motion": "retrograde"
+       },
+       {
+        "at": "2017-11-17T21:13:34.000Z",
+        "motion": "direct"
+       }
+      ],
+      "windows": [
+       {
+        "start": "2017-02-03T06:00:21.000Z",
+        "end": "2017-06-11T07:22:39.000Z"
+       },
+       {
+        "start": "2017-11-03T02:44:30.000Z",
+        "end": "2017-12-01T10:05:25.000Z"
+       }
+      ]
+     },
+     "detail": "西洋占星術　土星と出生図の土星が合。正確な通過は2017年2月22日（順行）、2017年5月20日（逆行）、2017年11月18日（順行）。接近から離脱は2017年2月3日〜2017年6月11日、2017年11月3日〜2017年12月1日。通過日の前後2か月で照合。"
     }
    ],
-   "overlap": false,
+   "overlap": true,
+   "match": "full",
    "nextYears": [
     2030,
     2031
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2018,
+    "baziYears": [
+     2018
+    ],
     "hits": [
-     "TL3-C3"
+     "TIMED-EVENT-WINDOW"
     ]
    }
   }

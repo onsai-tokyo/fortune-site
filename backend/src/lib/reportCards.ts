@@ -12,6 +12,12 @@ export interface ReportCardEvidence {
   family: string
   system: string
   detail: string
+  relationship?: import('./divination/relationshipEvidence.js').RelationshipEvidence[]
+  transit?: import('./report/timelineV3/vedic.js').HouseTransit
+  westernTransit?: import('./westernTransits.js').WesternTransit
+  birthClocks?: import('./birthClocks.js').BirthClockAlternatives
+  ziweiYear?: import('./ziwei.js').ZiweiYearComparison
+  businessTiming?: NonNullable<ReturnType<typeof import('./report/timelineV3/businessTiming.js').businessTiming>>
 }
 
 export interface ReportSection {
@@ -24,6 +30,8 @@ export interface ReportSection {
 
 export interface ReportCard {
   access?: {locked:boolean;offerKey?:string}
+  marriageCondition?: string
+  marriageTimingKind?: 'formalization' | 'reassessment'
   timelineV3Calculation?: {version: string; partsVersion: string; input: import('./report/timelineV3/index.js').TimelineV3Input; nowYear: number; decision: Record<string, unknown>; style?: string}
   id: string
   kind: ReportCardKind

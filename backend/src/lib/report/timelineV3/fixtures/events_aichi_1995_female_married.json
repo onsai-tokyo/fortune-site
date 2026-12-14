@@ -32,7 +32,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2016年に、復縁がありました。",
+     "body": "2016年に、復縁がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -56,7 +56,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2032年・2033年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -69,15 +69,19 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2030,
+    2032,
     2033
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2016,
+    "baziYears": [
+     2016
+    ],
     "hits": []
    }
   },
@@ -96,17 +100,12 @@
     },
     {
      "heading": "命式から見たこの年",
-     "body": "時系列の判定では、この年は関係が大きく動く年には入っていませんでした。判定に出ない年にも、出会いや区切りは起こります。一方で、この年には次のような動きもありました。四柱推命では、あなたの命式のパートナーの座が強く揺れ動く年でした。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
+     "body": "時系列の判定では、この年は関係が大きく動く年には入っていませんでした。判定に出ない年にも、出会いや区切りは起こります。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
      "evidence": [
       {
        "family": "timeline-v3-event",
        "system": "四柱推命",
        "detail": "年柱庚子・年干の十神＝偏財"
-      },
-      {
-       "family": "timeline-v3-event",
-       "system": "四柱推命",
-       "detail": "TL3-R2：年支子が日支午と冲"
       }
      ],
      "termGloss": []
@@ -119,7 +118,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2030年・2033年です。",
+     "body": "この先で、関係が動きやすいと読む年は2032年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -129,26 +128,22 @@
      "family": "timeline-v3-event",
      "system": "四柱推命",
      "detail": "年柱庚子・年干の十神＝偏財"
-    },
-    {
-     "family": "timeline-v3-event",
-     "system": "四柱推命",
-     "detail": "TL3-R2：年支子が日支午と冲"
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2030,
-    2033
+    2032
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2020,
-    "hits": [
-     "TL3-R2"
-    ]
+    "baziYears": [
+     2020
+    ],
+    "hits": []
    }
   },
   {
@@ -159,7 +154,7 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2023年に、大切な出来事がありました。",
+     "body": "2023年に、大切な出来事がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
@@ -190,12 +185,16 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2023,
+    "baziYears": [
+     2023
+    ],
     "hits": []
    }
   }

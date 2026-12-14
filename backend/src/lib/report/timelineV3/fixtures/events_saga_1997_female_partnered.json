@@ -28,13 +28,13 @@
    "sections": [
     {
      "heading": "あなたの出来事",
-     "body": "2019年に、進学・卒業がありました。",
+     "body": "2019年に、進学・卒業がありました。入力された年を単位に照合しています。",
      "evidence": [],
      "termGloss": []
     },
     {
      "heading": "命式から見たこの年",
-     "body": "時系列の判定では、この年は仕事の転機の候補には入っていませんでした。判定に出ない年にも、仕事の変化は起こります。一方で、この年には次のような動きもありました。四柱推命では、この年の干が、仕事や所属、学びを表す星にあたる年でした。四柱推命では、この年の干支が、あなたの命式で仕事の場を表す部分と響き合う年でした。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
+     "body": "この出来事は、時系列で「仕事や役割が動きやすい」と読む年と重なっています。四柱推命では、この年の干が、仕事や所属、学びを表す星にあたる年でした。学びや所属の区切りの日の前後半年を照合しました。この前後は、人生の大きな流れが切り替わる時期でもありました。これは出来事の意味を考えるための読み解きで、占いが当たったかどうかを示すものではありません。",
      "evidence": [
       {
        "family": "timeline-v3-event",
@@ -49,7 +49,7 @@
       {
        "family": "timeline-v3-event",
        "system": "四柱推命",
-       "detail": "TL3-C2：年支亥が月支未と三合"
+       "detail": "大運庚戌開始（2020年4月10日）の前後半年で、学びや所属の切り替えを照合。"
       }
      ],
      "termGloss": []
@@ -62,7 +62,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、仕事の転機の候補は2030年・2031年です。",
+     "body": "この先で、仕事の転機の候補は2029年・2030年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -81,22 +81,26 @@
     {
      "family": "timeline-v3-event",
      "system": "四柱推命",
-     "detail": "TL3-C2：年支亥が月支未と三合"
+     "detail": "大運庚戌開始（2020年4月10日）の前後半年で、学びや所属の切り替えを照合。"
     }
    ],
-   "overlap": false,
+   "overlap": true,
+   "match": "full",
    "nextYears": [
-    2030,
-    2031
+    2029,
+    2030
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2019,
+    "baziYears": [
+     2019
+    ],
     "hits": [
      "TL3-C1",
-     "TL3-C2"
+     "TIMED-EVENT-WINDOW"
     ]
    }
   },
@@ -133,7 +137,7 @@
     },
     {
      "heading": "これから",
-     "body": "この先で、関係が動きやすいと読む年は2028年・2029年です。",
+     "body": "この先で、関係が動きやすいと読む年は2036年・2039年です。",
      "evidence": [],
      "termGloss": []
     }
@@ -146,15 +150,19 @@
     }
    ],
    "overlap": false,
+   "match": "none",
    "nextYears": [
-    2028,
-    2029
+    2036,
+    2039
    ],
    "meta": {
-    "version": "timeline-v3.33",
+    "version": "timeline-v3.37",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2022,
+    "baziYears": [
+     2022
+    ],
     "hits": []
    }
   }

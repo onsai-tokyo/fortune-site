@@ -1,18 +1,26 @@
+import { resolveCapital } from '../japanBirthplace.js'
+import { westernNatal } from '../westernSky.js'
+import { westernTransitsForYear } from '../westernTransits.js'
 import { Router } from 'express'
 import { calcAstrology } from '../astrology.js'
 import { Solar } from 'lunar-javascript'
+import { confirmedSolarTermPillars, solarMonthPeriod, solarTermCursor, solarYearPeriod } from './calendar.js'
+import { BRANCHES, CONTROLS, GENERATES, HIDDEN_STEMS, STEMS, STEM_ELEMENTS, annualContextNotes, baziStrength, branchRelations, branchesCombine, calcTenGod, dayVoidBranches, spouseGodsFor } from './bazi.js'
+import { baziRelationshipEvidence, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, type RelationshipEvidence } from './relationshipEvidence.js'
 import { calcZiwei } from '../ziwei.js'
+import { ziweiBirthChartReader, type ZiweiYearComparison } from '../ziwei.js'
+import { birthClockAlternatives, compareBirthClocks, type BirthClockAlternatives } from '../birthClocks.js'
+import { clockComparisonBasis, listedRelationshipMilestone, marriageCandidateForClocks, ziweiRelationshipBasis, type MarriageCandidate } from './conventionTiming.js'
 import { requireReadingAuth } from '../../middleware/auth.js'
 import { calcAge } from '../age.js'
+import { getSukuyo } from './sukuyo.js'
+export { getSukuyo, SUKUYO_ORDER } from './sukuyo.js'
+export { calcTenGod } from './bazi.js'
 
 export const calcRouter = Router()
 
 // ===== 定数 =====
-const STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
-const BRANCHES = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
-const ELEMENTS = ["木","木","火","火","土","土","金","金","水","水"]
 const YIN_YANG = ["陽","陰","陽","陰","陽","陰","陽","陰","陽","陰"]
-export const SUKUYO_ORDER = ["婁","胃","昴","畢","觜","参","井","鬼","柳","星","張","翼","軫","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎"]
 export const NAYIN = [
   "海中金","海中金","炉中火","炉中火","大林木","大林木","路傍土","路傍土","剣鋒金","剣鋒金","山頭火","山頭火",
   "澗下水","澗下水","城頭土","城頭土","白鑞金","白鑞金","楊柳木","楊柳木","井泉水","井泉水","屋上土","屋上土",
@@ -23,30 +31,11 @@ export const NAYIN = [
 export const KYUSEI_NAMES = ['', '一白水星', '二黒土星', '三碧木星', '四緑木星', '五黄土星', '六白金星', '七赤金星', '八白土星', '九紫火星']
 
 // ===== 四柱推命計算 =====
-function calcJDN(year: number, month: number, day: number): number {
-  let y = year, m = month
-  if (m <= 2) { y--; m += 12 }
-  const A = Math.floor(y / 100)
-  const B = 2 - A + Math.floor(A / 4)
-  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + B - 1524
-}
-
 function pillarFromKanshi(kanshi: string) {
   const stemIdx = STEMS.indexOf(kanshi[0])
   const branchIdx = BRANCHES.indexOf(kanshi[1])
   if (stemIdx < 0 || branchIdx < 0) throw new Error(`不正な干支です: ${kanshi}`)
   return makePillar(stemIdx, branchIdx)
-}
-
-function toChineseStandardTime(year: number, month: number, day: number, hour: number, minute: number) {
-  const shifted = new Date(Date.UTC(year, month - 1, day, hour - 1, minute))
-  return {
-    year: shifted.getUTCFullYear(),
-    month: shifted.getUTCMonth() + 1,
-    day: shifted.getUTCDate(),
-    hour: shifted.getUTCHours(),
-    minute: shifted.getUTCMinutes(),
-  }
 }
 
 function makePillar(stemIdx: number, branchIdx: number) {
@@ -57,7 +46,7 @@ function makePillar(stemIdx: number, branchIdx: number) {
     branchIdx: bi,
     stem: STEMS[si],
     branch: BRANCHES[bi],
-    element: ELEMENTS[si],
+    element: STEM_ELEMENTS[si],
     yinYang: YIN_YANG[si],
     kanshi: STEMS[si] + BRANCHES[bi],
   }
@@ -68,8 +57,7 @@ export function calcShichu(year: number, month: number, day: number, hour?: numb
   const localSolar = Solar.fromYmdHms(year, month, day, localHour, minute, 0)
   const localLunar = localSolar.getLunar()
   const localEightChar = localLunar.getEightChar()
-  const cst = toChineseStandardTime(year, month, day, localHour, minute)
-  const solarTermSolar = Solar.fromYmdHms(cst.year, cst.month, cst.day, cst.hour, cst.minute, 0)
+  const solarTermSolar = solarTermCursor(year, month, day, localHour, minute)
   const solarTermLunar = solarTermSolar.getLunar()
   // Runtime API has exact solar-term helpers that are missing from the bundled type declaration.
   const prevJie = (solarTermLunar as any).getPrevJie(false).getSolar()
@@ -84,11 +72,6 @@ export function calcShichu(year: number, month: number, day: number, hour?: numb
 }
 
 // ===== 四柱推命・算命学 詳細計算 =====
-// 蔵干は本気・中気・余気の順。五行配点では順に 0.6 / 0.3 / 0.1 とする。
-const HIDDEN_STEMS = [
-  [9], [5, 9, 7], [0, 2, 4], [1], [4, 1, 9], [2, 4, 6],
-  [3, 5], [5, 3, 1], [6, 8, 4], [7], [4, 7, 3], [8, 0],
-]
 
 // 算命学の陽占では、地支から採る蔵干（二十八元）を節入り後の日数で切り替える。
 // 日数は節入り瞬間を0日目として扱う。配列は [終了日, 天干index]（最後はInfinity）。
@@ -110,20 +93,6 @@ const TWENTY_EIGHT_ELEMENTS: Array<Array<[number, number]>> = [
 function activeHiddenStem(branchIdx: number, jieDays: number): number {
   return TWENTY_EIGHT_ELEMENTS[branchIdx].find(([endDay]) => jieDays <= endDay)?.[1]
     ?? HIDDEN_STEMS[branchIdx][0]
-}
-const ELEMENT_ORDER = ['木', '火', '土', '金', '水']
-const GENERATES = [1, 2, 3, 4, 0]
-const CONTROLS = [2, 3, 4, 0, 1]
-
-export function calcTenGod(dayStemIdx: number, targetStemIdx: number): string {
-  const dayElement = Math.floor(dayStemIdx / 2)
-  const targetElement = Math.floor(targetStemIdx / 2)
-  const samePolarity = dayStemIdx % 2 === targetStemIdx % 2
-  if (dayElement === targetElement) return samePolarity ? '比肩' : '劫財'
-  if (GENERATES[dayElement] === targetElement) return samePolarity ? '食神' : '傷官'
-  if (CONTROLS[dayElement] === targetElement) return samePolarity ? '偏財' : '正財'
-  if (CONTROLS[targetElement] === dayElement) return samePolarity ? '偏官' : '正官'
-  return samePolarity ? '偏印' : '正印'
 }
 
 function calcPrimaryStar(dayStemIdx: number, targetStemIdx: number): string {
@@ -158,15 +127,9 @@ export function calcExpandedDivination(shichu: ReturnType<typeof calcShichu>) {
     ['year', '年柱', shichu.year], ['month', '月柱', shichu.month],
     ['day', '日柱', shichu.day], ...(shichu.hour ? [['hour', '時柱', shichu.hour] as const] : []),
   ] as const
-  const hiddenWeights = [0.6, 0.3, 0.1]
-  const elementScores = Object.fromEntries(ELEMENT_ORDER.map(element => [element, 0])) as Record<string, number>
-
   const pillars = entries.map(([key, label, pillar]) => {
-    elementScores[pillar.element] += 1
-    const hiddenStems = HIDDEN_STEMS[pillar.branchIdx].map((stemIdx, index) => {
-      elementScores[ELEMENTS[stemIdx]] += hiddenWeights[index] ?? 0.1
-      return { stem: STEMS[stemIdx], element: ELEMENTS[stemIdx], tenGod: calcTenGod(dayStemIdx, stemIdx) }
-    })
+    const hiddenStems = HIDDEN_STEMS[pillar.branchIdx].map(stemIdx =>
+      ({ stem: STEMS[stemIdx], element: STEM_ELEMENTS[stemIdx], tenGod: calcTenGod(dayStemIdx, stemIdx) }))
     return {
       key, label, kanshi: pillar.kanshi, stem: pillar.stem, branch: pillar.branch,
       stemTenGod: key === 'day' ? '日主' : calcTenGod(dayStemIdx, pillar.stemIdx),
@@ -174,22 +137,9 @@ export function calcExpandedDivination(shichu: ReturnType<typeof calcShichu>) {
       hiddenStems,
     }
   })
-  for (const element of ELEMENT_ORDER) elementScores[element] = Math.round(elementScores[element] * 10) / 10
-
-  // 月支の本気を季節の強さとして 1.5 加点し、扶助側（日主と印）とそれ以外を比較する簡易判定。
-  const seasonalScores = { ...elementScores }
-  seasonalScores[ELEMENTS[HIDDEN_STEMS[shichu.month.branchIdx][0]]] += 1.5
-  const dayElementIdx = Math.floor(dayStemIdx / 2)
-  const resourceElementIdx = (dayElementIdx + 4) % 5
-  const support = seasonalScores[ELEMENT_ORDER[dayElementIdx]] + seasonalScores[ELEMENT_ORDER[resourceElementIdx]]
-  const total = Object.values(seasonalScores).reduce((sum, score) => sum + score, 0)
-  const ratio = support / total
-  const strengthLabel = ratio >= 0.56 ? '身旺寄り' : ratio <= 0.44 ? '身弱寄り' : '中和寄り'
-  const favorableElements = strengthLabel === '身弱寄り'
-    ? [ELEMENT_ORDER[resourceElementIdx], ELEMENT_ORDER[dayElementIdx]]
-    : strengthLabel === '身旺寄り'
-      ? [ELEMENT_ORDER[GENERATES[dayElementIdx]], ELEMENT_ORDER[CONTROLS[dayElementIdx]]]
-      : [...ELEMENT_ORDER].sort((a, b) => elementScores[a] - elementScores[b]).slice(0, 2)
+  const { scores, ...strength } = baziStrength({
+    year: shichu.year.kanshi, month: shichu.month.kanshi, day: shichu.day.kanshi, hour: shichu.hour?.kanshi ?? null,
+  })!
 
   const bodyChart = {
     north: { label: '北（頭）', star: calcPrimaryStar(dayStemIdx, shichu.year.stemIdx) },
@@ -206,9 +156,9 @@ export function calcExpandedDivination(shichu: ReturnType<typeof calcShichu>) {
 
   return {
     fourPillars: pillars,
-    elementBalance: { scores: elementScores, method: '天干1.0、蔵干は本気0.6・中気0.3・余気0.1で集計' },
+    elementBalance: { scores, method: '天干1.0、蔵干は本気0.6・中気0.3・余気0.1で集計' },
     strength: {
-      label: strengthLabel, supportRatio: Math.round(ratio * 100), favorableElements,
+      ...strength,
       note: '月令を加味した簡易旺衰です。格局・調候を含む流派固有の喜神／忌神の確定ではありません。',
     },
     sanmeiChart: { bodyChart, subordinateStars },
@@ -229,7 +179,7 @@ export function calcSanmeiRelations(shichu: ReturnType<typeof calcShichu>, chusa
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
       const a = pillars[i], b = pillars[j]
-      if (BRANCH_COMBINE[a.branch] === b.branch) relations.push({ pillars: `${a.label}・${b.label}`, branches: `${a.branch}${b.branch}`, relation: '六合', meaning: '異なる領域が結びつき、協力や縁としてまとまりやすい' })
+      if (branchesCombine(a.branch, b.branch)) relations.push({ pillars: `${a.label}・${b.label}`, branches: `${a.branch}${b.branch}`, relation: '六合', meaning: '異なる領域が結びつき、協力や縁としてまとまりやすい' })
       if ((a.branchIdx - b.branchIdx + 12) % 12 === 6) relations.push({ pillars: `${a.label}・${b.label}`, branches: `${a.branch}${b.branch}`, relation: '冲', meaning: '二つの領域が刺激し合い、移動・変更・再編を起こしやすい' })
       if (BRANCH_HARM[a.branch] === b.branch) relations.push({ pillars: `${a.label}・${b.label}`, branches: `${a.branch}${b.branch}`, relation: '害', meaning: '表面化しにくい違和感を、対話と確認で調整する課題' })
       if (PUNISH_PAIRS.has(`${a.branch}${b.branch}`) || (a.branch === b.branch && ['辰', '午', '酉', '亥'].includes(a.branch))) relations.push({ pillars: `${a.label}・${b.label}`, branches: `${a.branch}${b.branch}`, relation: '刑', meaning: 'こだわりや緊張を、訓練・専門性・境界線へ変えるテーマ' })
@@ -259,36 +209,39 @@ export interface AnnualTiming {
   score: number
   relationshipSignals: string[]
   relationshipEvents: string[]
+  relationshipEvidence: RelationshipEvidence[]
+  relationshipBasis: string[]
+  yearContext: string[]
+  formalization: boolean
+  marriageCandidate: MarriageCandidate
+  ziwei?: ZiweiYearComparison
   sanmeiSignals: string[]
   themes: string[]
-  monthly: Array<{ month: number; monthLabel: string; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents: string[]; themes: string[] }>
+  monthly: Array<{ month: number; monthLabel: string; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents: string[]; relationshipEvidence: RelationshipEvidence[]; themes: string[] }>
 }
 
-function relationshipEventLabels(signals: string[]): string[] {
-  const hasSpouse = signals.some(signal => /配偶者星/.test(signal))
-  const hasCombine = signals.some(signal => /六合/.test(signal))
-  const hasClash = signals.some(signal => /冲/.test(signal))
-  const hasBreak = signals.some(signal => /破/.test(signal))
-  const hasPeach = signals.some(signal => /桃花/.test(signal))
+function relationshipEventLabels(evidence: RelationshipEvidence[]): string[] {
+  const encounter = evidence.some(item => item.purpose === 'encounter')
+  const progress = evidence.some(item => item.purpose === 'progress')
+  const review = evidence.some(item => item.purpose === 'review')
+  const formal = hasFormalizationEvidence(evidence)
+  const negotiation = hasRelationshipProgressPattern(evidence)
+  const clash = evidence.some(item => item.label.startsWith('日支と冲'))
+  const disruption = evidence.some(item => item.label.startsWith('日支と破'))
   return [
-    hasPeach ? '出会いや接触が増えやすい' : '',
-    hasBreak ? '隠れていたずれや前提が表面化しやすい' : '',
-    hasClash && hasSpouse ? '交際開始・別離・復縁など関係の状態が切り替わりやすい' : '',
-    hasClash && !hasSpouse ? '関係や生活環境を組み替えやすい' : '',
-    hasSpouse && hasCombine && hasBreak ? '交際・同居・婚約・結婚、または関係の見直しなど節目を定めやすい' : '',
-    hasSpouse && hasCombine && !hasBreak ? '交際・同居・婚約・結婚、または正式な終了など関係を定めやすい' : '',
-    hasSpouse && !hasCombine && !hasClash && !hasBreak ? '関係の定義や将来を現実的に決めやすい' : '',
+    encounter ? '出会いや接触が増えやすい' : '',
+    clash ? '関係や生活環境を組み替えやすい' : '',
+    disruption ? '隠れていたずれや前提が表面化しやすい' : '',
+    review && !clash && !disruption ? '距離感や暮らしの取り決めを見直しやすい' : '',
+    formal ? '関係の定義や将来に向けて、同居・婚約・結婚などの節目を具体的に相談しやすい' : '',
+    negotiation && !formal ? '約束をすり合わせ、関係の進め方を相談しやすい' : '',
+    progress && !negotiation ? '関係の定義や将来について、互いの希望を確かめやすい' : '',
   ].filter(Boolean)
 }
 
-const BRANCH_COMBINE: Record<string, string> = {
-  子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午',
-}
-const BRANCH_BREAK: Record<string, string> = {
-  子: '酉', 酉: '子', 丑: '辰', 辰: '丑', 寅: '亥', 亥: '寅', 卯: '午', 午: '卯', 巳: '申', 申: '巳', 未: '戌', 戌: '未',
-}
-const PEACH_BLOSSOM: Record<string, string> = {
-  申: '酉', 子: '酉', 辰: '酉', 寅: '卯', 午: '卯', 戌: '卯', 亥: '子', 卯: '子', 未: '子', 巳: '午', 酉: '午', 丑: '午',
+const yearRelation = (day: string, branch: string) => {
+  const relations = branchRelations(day, branch)
+  return (['破', '冲', '六合'] as const).find(relation => relations.includes(relation))
 }
 
 function timingThemes(tenGod: string, branchRelation?: string): string[] {
@@ -313,24 +266,28 @@ function timingThemes(tenGod: string, branchRelation?: string): string[] {
 
 // 大運・流年は lunar-javascript の節入り基準（sect=2）で算出する。
 // 配偶者星は伝統的な男女別の見方で候補年を抽出するが、出来事の確定には用いない。
-export function calcTimingCycles(year: number, month: number, day: number, hour: number | undefined, minute: number, gender: 'male' | 'female', annualWindow?: { from: number; to: number }) {
+export function calcTimingCycles(year: number, month: number, day: number, hour: number | undefined, minute: number, gender: 'male' | 'female', annualWindow?: { from: number; to: number }, clocks?: BirthClockAlternatives | null) {
   if (annualWindow && (!Number.isInteger(annualWindow.from) || !Number.isInteger(annualWindow.to) || annualWindow.to - annualWindow.from !== 9 || annualWindow.from < year)) throw new RangeError('Invalid annual display window')
-  const localHour = hour ?? 12
-  const cst = toChineseStandardTime(year, month, day, localHour, minute)
-  const lunar = Solar.fromYmdHms(cst.year, cst.month, cst.day, cst.hour, cst.minute, 0).getLunar()
+  const confirmed = confirmedSolarTermPillars(year, month, day, hour)
+  const solarTermBoundaryUncertain = !confirmed.year || !confirmed.month
+  const lunar = solarTermCursor(year, month, day, hour ?? 12, minute).getLunar()
   // The package runtime exposes getYun, but the bundled TypeScript declaration omits it.
   const yun = (lunar.getEightChar() as any).getYun(gender === 'male' ? 1 : 0, 2)
   const shichu = calcShichu(year, month, day, hour, minute)
   const dayStemIdx = shichu.day.stemIdx
   const dayBranch = shichu.day.branch
-  const spouseGods = gender === 'male' ? ['偏財', '正財'] : ['偏官', '正官']
-  const favorable = calcExpandedDivination(shichu).strength.favorableElements
-  const voidBranches = calcSanmei(dayStemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays).chusatsu.slice(0, 2).split('')
+  const spouseGods = spouseGodsFor(gender)
+  const natal = { year: confirmed.year ? shichu.year.kanshi : null, month: confirmed.month ? shichu.month.kanshi : null,
+    day: shichu.day.kanshi, hour: clocks?.apparentHourPillar ?? shichu.hour?.kanshi ?? null }
+  const strength = baziStrength(natal)
+  const ziwei = clocks ? ziweiBirthChartReader(clocks, gender) : undefined
+  const coordinates = clocks && 'coordinateSource' in clocks ? resolveCapital(clocks.coordinateSource)?.coordinates : undefined
+  const western = clocks && coordinates ? westernNatal(new Date(clocks.instant), coordinates) : undefined
 
   const decades: TimingPeriod[] = yun.getDaYun(8).slice(1).map((period: any) => {
     const pillar = pillarFromKanshi(period.getGanZhi())
     const tenGod = calcTenGod(dayStemIdx, pillar.stemIdx)
-    const relation = BRANCH_COMBINE[dayBranch] === pillar.branch ? '六合' : ((pillar.branchIdx - shichu.day.branchIdx + 12) % 12 === 6 ? '冲' : undefined)
+    const relation = branchesCombine(dayBranch, pillar.branch) ? '六合' : ((pillar.branchIdx - shichu.day.branchIdx + 12) % 12 === 6 ? '冲' : undefined)
     return {
       startYear: period.getStartYear(), endYear: period.getEndYear(),
       startAge: period.getStartYear() - year, endAge: period.getEndYear() - year,
@@ -345,56 +302,64 @@ export function calcTimingCycles(year: number, month: number, day: number, hour:
     .map((item: any) => {
       const pillar = pillarFromKanshi(item.getGanZhi())
       const tenGod = calcTenGod(dayStemIdx, pillar.stemIdx)
-      const hiddenTenGod = calcTenGod(dayStemIdx, HIDDEN_STEMS[pillar.branchIdx][0])
-      const relationshipSignals: string[] = []
-      let score = 0
-      if (spouseGods.includes(tenGod)) { score += 3; relationshipSignals.push(`天干に配偶者星の${tenGod}`) }
-      if (spouseGods.includes(hiddenTenGod)) { score += 2; relationshipSignals.push(`地支に配偶者星の${hiddenTenGod}`) }
-      let relation: string | undefined
-      if (BRANCH_COMBINE[dayBranch] === pillar.branch) { score += 2; relation = '六合'; relationshipSignals.push('日支と六合（縁がまとまりやすい）') }
-      if ((pillar.branchIdx - shichu.day.branchIdx + 12) % 12 === 6) { score += 1; relation = '冲'; relationshipSignals.push('日支と冲（関係が動きやすい）') }
-      if (BRANCH_BREAK[dayBranch] === pillar.branch) { score += 1; relation = '破'; relationshipSignals.push('日支と破（隠れていたずれが表面化しやすい）') }
-      if (PEACH_BLOSSOM[dayBranch] === pillar.branch) { score += 1; relationshipSignals.push('桃花（交流や注目が増えやすい）') }
-      if (favorable.includes(pillar.element)) score += 1
+      const annualYear: number = item.getYear()
+      const evidence = baziRelationshipEvidence(natal, spouseGods, pillar.kanshi, solarYearPeriod(annualYear))
+      const relationshipSignals = [...new Set(evidence.map(hit => hit.label))]
+      const formalization = !solarTermBoundaryUncertain && hasFormalizationEvidence(evidence)
+      const placement = ziwei?.year(annualYear)
+      const marriageCandidate = marriageCandidateForClocks(formalization, evidence, {
+        comparison: placement, withheld: solarTermBoundaryUncertain,
+        western: western && (() => westernTransitsForYear(western, annualYear)),
+      })
+      // Older timeline consumers still receive a rank. The quest selects by the chart pattern.
+      const weights: Partial<Record<RelationshipEvidence['rule'], number>> = {
+        spouse_stem: 3, spouse_branch: 2, day_union: 2, day_review: 1, peach_blossom: 1,
+      }
+      const score = [...new Set(evidence.map(hit => hit.rule))].reduce((n, rule) => n + (weights[rule] ?? 0), 0)
+      const relation = yearRelation(dayBranch, pillar.branch)
+      const yearContext = annualContextNotes(natal.day, pillar.kanshi, strength)
       const sanmeiSignals = [
-        ...(voidBranches.includes(pillar.branch) ? ['天中殺の年（拡大より整理と再確認を優先）'] : []),
+        ...(dayVoidBranches(natal.day).includes(pillar.branch) ? ['天中殺の年（年全体の補足）'] : []),
         ...(relation ? [`位相法 ${relation}`] : []),
       ]
       const monthly = item.getLiuYue().map((monthItem: any, index: number) => {
         const monthPillar = pillarFromKanshi(monthItem.getGanZhi())
         const monthTenGod = calcTenGod(dayStemIdx, monthPillar.stemIdx)
-        const monthHiddenTenGod = calcTenGod(dayStemIdx, HIDDEN_STEMS[monthPillar.branchIdx][0])
-        const monthRelationshipSignals: string[] = []
-        let monthRelation: string | undefined
-        if (spouseGods.includes(monthTenGod)) monthRelationshipSignals.push(`天干に配偶者星の${monthTenGod}`)
-        if (spouseGods.includes(monthHiddenTenGod)) monthRelationshipSignals.push(`地支に配偶者星の${monthHiddenTenGod}`)
-        if (BRANCH_COMBINE[dayBranch] === monthPillar.branch) { monthRelation = '六合'; monthRelationshipSignals.push('日支と六合') }
-        if ((monthPillar.branchIdx - shichu.day.branchIdx + 12) % 12 === 6) { monthRelation = '冲'; monthRelationshipSignals.push('日支と冲') }
-        if (BRANCH_BREAK[dayBranch] === monthPillar.branch) { monthRelation = '破'; monthRelationshipSignals.push('日支と破') }
-        if (PEACH_BLOSSOM[dayBranch] === monthPillar.branch) monthRelationshipSignals.push('桃花')
         const calendarMonth = index === 11 ? 1 : index + 2
+        const monthEvidence = baziRelationshipEvidence(natal, spouseGods, monthPillar.kanshi,
+          solarMonthPeriod(calendarMonth === 1 ? annualYear + 1 : annualYear, calendarMonth))
         return {
           month: calendarMonth,
           monthLabel: index === 11 ? '翌年1月ごろ' : `${calendarMonth}月ごろ`,
           kanshi: monthItem.getGanZhi(), tenGod: monthTenGod,
-          relationshipSignals: monthRelationshipSignals,
-          relationshipEvents: relationshipEventLabels(monthRelationshipSignals),
-          themes: timingThemes(monthTenGod, monthRelation),
+          relationshipSignals: [...new Set(monthEvidence.map(hit => hit.label))],
+          relationshipEvents: relationshipEventLabels(monthEvidence),
+          relationshipEvidence: monthEvidence,
+          themes: timingThemes(monthTenGod, yearRelation(dayBranch, monthPillar.branch)),
         }
       })
       return {
-        year: item.getYear(), age: item.getYear() - year,
-        ageRange: `${item.getYear() - year - 1}〜${item.getYear() - year}歳`,
-        kanshi: item.getGanZhi(), tenGod, score, relationshipSignals, relationshipEvents: relationshipEventLabels(relationshipSignals), sanmeiSignals, themes: timingThemes(tenGod, relation), monthly,
+        year: annualYear, age: annualYear - year,
+        ageRange: `${annualYear - year - 1}〜${annualYear - year}歳`,
+        kanshi: pillar.kanshi, tenGod, score, relationshipSignals, relationshipEvents: relationshipEventLabels(evidence),
+        relationshipEvidence: evidence, relationshipBasis: [
+          ...relationshipBasisLines(evidence),
+          ...clockComparisonBasis(clocks, pillar.kanshi),
+          ...ziweiRelationshipBasis(clocks, placement),
+          ...(marriageCandidate.westernBasis ?? []),
+        ], yearContext, formalization, marriageCandidate, ...(placement ? { ziwei: placement } : {}),
+        sanmeiSignals, themes: timingThemes(tenGod, relation), monthly,
       }
     })
 
   return {
-    direction: yun.isForward() ? '順行' : '逆行',
-    startDate: yun.getStartSolar().toYmd(),
-    decades,
+    direction: solarTermBoundaryUncertain ? null : yun.isForward() ? '順行' : '逆行',
+    startDate: solarTermBoundaryUncertain ? null : yun.getStartSolar().toYmd(),
+    decades: solarTermBoundaryUncertain ? [] : decades,
     annual,
-    marriageCandidates: annual.filter(item => item.score >= 4).sort((a, b) => b.score - a.score || a.year - b.year).slice(0, 8).sort((a, b) => a.year - b.year),
+    ...(solarTermBoundaryUncertain ? { solarTermBoundaryUncertain } : {}),
+    marriageCandidates: annual.filter(item => item.marriageCandidate.kind === 'formalization'),
+    relationshipMilestones: annual.filter(item => listedRelationshipMilestone(item.marriageCandidate)),
   }
 }
 
@@ -459,112 +424,11 @@ export function calcNumerologyProfile(year: number, month: number, day: number, 
   }
 }
 
-// ===== 宿曜計算（フロントと同一の正確な計算） =====
-function newMoonJDE(k: number): number {
-  const T = k / 1236.85
-  const DEG = Math.PI / 180
-  let JDE = 2451550.09766 + 29.530588861 * k
-    + 0.00015437 * T * T - 0.000000150 * T * T * T + 0.00000000073 * T * T * T * T
-  const M  = (2.5534  + 29.10535670  * k - 0.0000014 * T * T) * DEG
-  const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T * T) * DEG
-  const F  = (160.7108 + 390.67050284 * k - 0.0016118 * T * T) * DEG
-  const Om = (124.7746 -   1.56375588 * k + 0.0020672 * T * T) * DEG
-  JDE += -0.40720 * Math.sin(Mp) + 0.17241 * Math.sin(M)
-       +  0.01608 * Math.sin(2 * Mp) + 0.01039 * Math.sin(2 * F)
-       +  0.00739 * Math.sin(Mp - M) - 0.00514 * Math.sin(Mp + M)
-       +  0.00208 * Math.sin(2 * M)  - 0.00111 * Math.sin(Mp - 2 * F)
-       -  0.00057 * Math.sin(Mp + 2 * F) + 0.00056 * Math.sin(2 * Mp + M)
-       -  0.00042 * Math.sin(3 * Mp) + 0.00042 * Math.sin(M + 2 * F)
-       +  0.00038 * Math.sin(M - 2 * F) - 0.00024 * Math.sin(2 * Mp - M)
-       -  0.00017 * Math.sin(Om) - 0.00007 * Math.sin(Mp + 2 * M)
-  return JDE
-}
-
-function prevNewMoonJDN(targetJDN: number): { sakuJDN: number; k: number } {
-  let k = Math.round((targetJDN - 0.5 - 2451550.09766) / 29.530588861)
-  for (let dk = -2; dk <= 1; dk++) {
-    const nm0 = Math.floor(newMoonJDE(k + dk)     + 21 / 24)
-    const nm1 = Math.floor(newMoonJDE(k + dk + 1) + 21 / 24)
-    if (nm0 <= targetJDN && targetJDN < nm1) {
-      return { sakuJDN: nm0, k: k + dk }
-    }
-  }
-  return { sakuJDN: Math.floor(newMoonJDE(k) + 21 / 24), k }
-}
-
-function solarLongitude(JD: number): number {
-  const T = (JD - 2451545.0) / 36525.0
-  const DEG = Math.PI / 180
-  const M = ((357.52911 + 35999.05029 * T - 0.0001537 * T * T) % 360 + 360) % 360
-  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M * DEG)
-          + (0.019993 - 0.000101 * T) * Math.sin(2 * M * DEG)
-          + 0.000289 * Math.sin(3 * M * DEG)
-  return ((M + C + 282.9372) % 360 + 360) % 360
-}
-
-function findChuki(targetLon: number, nearJD: number): number {
-  let lo = nearJD - 20, hi = nearJD + 20
-  for (let i = 0; i < 50; i++) {
-    const mid = (lo + hi) / 2
-    let lon = solarLongitude(mid)
-    if (targetLon < 30 && lon > 300)  lon -= 360
-    if (targetLon > 300 && lon < 30) lon += 360
-    if (lon < targetLon) lo = mid; else hi = mid
-  }
-  return (lo + hi) / 2
-}
-
-function getKyureikiMonth(targetJDN: number): number {
-  const { sakuJDN } = prevNewMoonJDN(targetJDN)
-  let solsticeYear = Math.floor((targetJDN - 1721425.5) / 365.25)
-  let toji = findChuki(270, calcJDN(solsticeYear, 12, 22))
-  if (targetJDN < Math.floor(toji + 21 / 24)) {
-    solsticeYear--
-    toji = findChuki(270, calcJDN(solsticeYear, 12, 22))
-  }
-  const m11saku = prevNewMoonJDN(Math.floor(toji + 21 / 24)).sakuJDN
-  const chukiLons = [270, 300, 330, 0, 30, 60, 90, 120, 150, 180, 210, 240]
-  let kyuMon = 11
-  let chukiIdx = 0
-  let k11 = Math.round((m11saku - 0.5 - 2451550.09766) / 29.530588861)
-
-  for (let i = 0; i < 18; i++) {
-    const currSaku = Math.floor(newMoonJDE(k11 + i)     + 21 / 24)
-    const nextSaku = Math.floor(newMoonJDE(k11 + i + 1) + 21 / 24)
-    const isTarget = currSaku <= sakuJDN && sakuJDN < nextSaku
-    const targetLon = chukiLons[chukiIdx % 12]
-    const chukiJST = findChuki(targetLon, currSaku + 15) + 21 / 24
-    const hasChuki = chukiJST >= currSaku && chukiJST < nextSaku
-
-    if (hasChuki) {
-      if (isTarget) return kyuMon > 12 ? kyuMon - 12 : kyuMon
-      chukiIdx++
-      kyuMon = kyuMon >= 12 ? 1 : kyuMon + 1
-    } else {
-      if (isTarget) {
-        const prevMon = kyuMon > 12 ? kyuMon - 13 : kyuMon - 1
-        return prevMon <= 0 ? 12 : prevMon
-      }
-    }
-  }
-  const months = Math.round((sakuJDN - m11saku) / 29.5)
-  return ((10 + months) % 12) + 1
-}
-
-export function getSukuyo(year: number, month: number, day: number): string {
-  const SAKUJITSU_SHU = [24, 26, 1, 3, 5, 7, 10, 13, 15, 17, 20, 22]
-  const targetJDN = calcJDN(year, month, day)
-  const { sakuJDN } = prevNewMoonJDN(targetJDN)
-  const kyuDay   = targetJDN - sakuJDN + 1
-  const kyuMonth = getKyureikiMonth(targetJDN)
-  const sakuIdx  = SAKUJITSU_SHU[kyuMonth - 1]
-  return SUKUYO_ORDER[(sakuIdx + kyuDay - 1) % 27]
-}
-
 // ===== 九星気学 本命星 =====
-export function calcHonmeiStar(birthYear: number, birthMonth: number, birthDay: number): number {
-  const year = (birthMonth === 1 || (birthMonth === 2 && birthDay < 4)) ? birthYear - 1 : birthYear
-  return ((1999 - year) % 9 + 9) % 9 + 1
+export function calcHonmeiStar(year: number, month: number, day: number, hour?: number, minute = 0): number {
+  if (!confirmedSolarTermPillars(year, month, day, hour).year) return 0
+  const lunar: any = solarTermCursor(year, month, day, hour ?? 12, minute).getLunar()
+  return lunar.getYearNineStar(3).getIndex() + 1
 }
 
 function nineStarName(star: any): string {
@@ -573,12 +437,41 @@ function nineStarName(star: any): string {
 }
 
 export function calcKyuseiProfile(year: number, month: number, day: number, hour?: number, minute = 0) {
+  const confirmed = confirmedSolarTermPillars(year, month, day, hour)
   const lunar: any = Solar.fromYmdHms(year, month, day, hour ?? 12, minute, 0).getLunar()
+  const solarTermLunar: any = solarTermCursor(year, month, day, hour ?? 12, minute).getLunar()
   return {
-    yearStar: nineStarName(lunar.getYearNineStar(2)),
-    monthStar: nineStarName(lunar.getMonthNineStar(2)),
+    yearStar: KYUSEI_NAMES[calcHonmeiStar(year, month, day, hour, minute)] || null,
+    monthStar: confirmed.month && confirmed.year ? nineStarName(solarTermLunar.getMonthNineStar(3)) : null,
     dayStar: nineStarName(lunar.getDayNineStar()),
     timeStar: hour === undefined ? null : nineStarName(lunar.getTimeNineStar()),
+  }
+}
+
+/** Project only the natal details that can be determined from the recorded date and time. */
+export function birthShichuDetails(year: number, month: number, day: number, hour?: number, minute = 0, birthplace?: string) {
+  const civil = calcShichu(year, month, day, hour, minute)
+  const birthClocks = birthClockAlternatives(compareBirthClocks(year, month, day, hour, minute, birthplace), civil.day.kanshi)
+  const chart = birthClocks?.apparentHourPillar
+    ? { ...civil, hour: pillarFromKanshi(birthClocks.apparentHourPillar) } : civil
+  const confirmed = confirmedSolarTermPillars(year, month, day, hour)
+  const expanded = calcExpandedDivination(chart)
+  const sanmei = calcSanmei(chart.day.stemIdx, chart.day.branchIdx, chart.month.branchIdx, chart.jieDays)
+  return {
+    shichu: { ...chart, year: confirmed.year ? chart.year : null, month: confirmed.month ? chart.month : null },
+    shichuYear: confirmed.year ? chart.year.kanshi : '',
+    shichuMonth: confirmed.month ? chart.month.kanshi : '',
+    shichuDay: chart.day.kanshi,
+    shichuHour: chart.hour?.kanshi ?? null,
+    birthClocks,
+    sanmeiStar: confirmed.month ? sanmei.shukumeiStar : '',
+    chusatsu: sanmei.chusatsu,
+    ...(confirmed.year && confirmed.month ? {
+      ...expanded, sanmeiRelations: calcSanmeiRelations(chart, sanmei.chusatsu),
+    } : {
+      fourPillars: expanded.fourPillars.filter(p => (p.key !== 'year' || confirmed.year) && (p.key !== 'month' || confirmed.month)),
+      elementBalance: undefined, strength: undefined, sanmeiChart: undefined, sanmeiRelations: undefined,
+    }),
   }
 }
 
@@ -591,24 +484,18 @@ export function calcShichuResult(
   minute = 0,
   gender?: 'male' | 'female',
   annualWindow?: { from: number; to: number },
+  birthplace?: string,
 ) {
-  const shichu = calcShichu(year, month, day, hour, minute)
-  const { shukumeiStar, chusatsu } = calcSanmei(shichu.day.stemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays)
+  const { shichu, sanmeiRelations, ...details } = birthShichuDetails(year, month, day, hour, minute, birthplace)
   return {
-    sanmeiStar: shukumeiStar,
-    chusatsu,
-    shichuYear: shichu.year.kanshi,
-    shichuMonth: shichu.month.kanshi,
-    shichuDay: shichu.day.kanshi,
-    shichuHour: shichu.hour?.kanshi ?? null,
-    ...calcExpandedDivination(shichu),
-    timing: gender ? calcTimingCycles(year, month, day, hour, minute, gender, annualWindow) : null,
+    ...details,
+    timing: gender ? calcTimingCycles(year, month, day, hour, minute, gender, annualWindow, details.birthClocks) : null,
   }
 }
 
 calcRouter.post('/shichu', (req, res) => {
   try {
-    const { birthDate, birthTime, gender, readingFocus } = req.body as { birthDate?: string; birthTime?: string; gender?: string; readingFocus?: string }
+    const { birthDate, birthTime, birthplace, gender, readingFocus } = req.body as { birthDate?: string; birthTime?: string; birthplace?: string; gender?: string; readingFocus?: string }
     if (!birthDate) {
       res.status(400).json({ error: '生年月日は必須です' })
       return
@@ -646,7 +533,8 @@ calcRouter.post('/shichu', (req, res) => {
       return
     }
     const window = readingFocus === 'konki' ? { from: referenceYear, to: referenceYear + 9 } : undefined
-    res.json(calcShichuResult(year, month, day, birthHour, birthMinute, gender as 'male' | 'female' | undefined, window))
+    res.json(calcShichuResult(year, month, day, birthHour, birthMinute, gender as 'male' | 'female' | undefined, window,
+      typeof birthplace === 'string' ? birthplace : undefined))
   } catch (err) {
     console.error('Shichu calc error:', err)
     res.status(500).json({ error: '四柱推命の計算に失敗しました' })
@@ -671,43 +559,32 @@ calcRouter.post('/divination', requireReadingAuth, (req, res) => {
     const [birthHour, birthMinute] = birthTime
       ? birthTime.split(':').map(Number)
       : [undefined, 0]
-    const shichu = calcShichu(year, month, day, birthHour, birthMinute)
-    const nayin = calcNayin(shichu.day.stemIdx, shichu.day.branchIdx)
-    const sanmei = calcSanmei(shichu.day.stemIdx, shichu.day.branchIdx, shichu.month.branchIdx, shichu.jieDays)
-    const expanded = calcExpandedDivination(shichu)
+    const details = birthShichuDetails(year, month, day, birthHour, birthMinute, birthplace)
+    const nayin = calcNayin(details.shichu.day.stemIdx, details.shichu.day.branchIdx)
     const sukuyo = getSukuyo(year, month, day)
 
     const lifePathNumber = calcLifePathNumber(birthDate)
     const numerologyProfile = calcNumerologyProfile(year, month, day)
 
-    const honmei = calcHonmeiStar(year, month, day)
     const kyuseiProfile = calcKyuseiProfile(year, month, day, birthHour, birthMinute)
-    const timing = calcTimingCycles(year, month, day, birthHour, birthMinute, gender === 'male' ? 'male' : 'female')
-    const sanmeiRelations = calcSanmeiRelations(shichu, sanmei.chusatsu)
-    const ziwei = calcZiwei(year, month, day, birthHour, gender === 'male' ? 'male' : 'female', birthplace)
-    const astrology = calcAstrology(year, month, day, birthHour, birthMinute, birthplace)
+    const timing = calcTimingCycles(year, month, day, birthHour, birthMinute, gender === 'male' ? 'male' : 'female', undefined, details.birthClocks)
+    const ziwei = calcZiwei(year, month, day, birthHour, gender === 'male' ? 'male' : 'female', birthplace, birthMinute)
+    const current = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(new Date()))
+    const astrology = calcAstrology(year, month, day, birthHour, birthMinute, birthplace, Array.from({ length: 10 }, (_, i) => current + i))
 
     res.json({
-      shichu,
-      shichuYear: shichu.year.kanshi,
-      shichuMonth: shichu.month.kanshi,
-      shichuDay: shichu.day.kanshi,
-      shichuHour: shichu.hour?.kanshi ?? null,
+      ...details,
       nayin,
-      sanmei,
-      sanmeiStar: sanmei.shukumeiStar,
-      chusatsu: sanmei.chusatsu,
+      sanmei: { shukumeiStar: details.sanmeiStar, chusatsu: details.chusatsu },
       sukuyo,
       lifePathNumber,
       numerologyProfile,
-      honmeiName: KYUSEI_NAMES[honmei],
+      honmeiName: kyuseiProfile.yearStar ?? '',
       kyuseiProfile,
       timing,
       birthplace: birthplace || null,
-      sanmeiRelations,
       ziwei,
       astrology,
-      ...expanded,
     })
   } catch (err) {
     console.error('Divination calc error:', err)

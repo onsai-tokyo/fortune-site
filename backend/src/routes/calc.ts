@@ -1,4 +1,5 @@
 export {
+  birthShichuDetails,
   calcRouter,
   calcExpandedDivination,
   calcHonmeiStar,

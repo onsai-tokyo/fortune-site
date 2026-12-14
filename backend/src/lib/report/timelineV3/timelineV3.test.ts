@@ -220,6 +220,19 @@ test('life events: readings match fixtures, shapes and wording rules', async () 
   }
 })
 
+test('the original timed milestones match the same type of historical event, including before age 18', async () => {
+  const { readLifeEvents } = await import('./events.js')
+  const input = TIMELINE_V3_SAMPLES.nagoya_1995_female
+  const events = readLifeEvents(input, [
+    { year: 1999, month: 4, kind: 'move' }, { year: 2009, month: 11, kind: 'study' },
+    { year: 2016, month: 2, kind: 'move' }, { year: 2025, month: 6, kind: 'start' }, { year: 2025, month: 6, kind: 'breakup' },
+  ], 2026)
+  assert.deepEqual(events.map(event => event.match), ['full', 'full', 'full', 'full', 'none'])
+  assert.match(events[0].evidence.find(item => item.westernTransit)?.detail ?? '', /木星.*IC.*1999年4月30日/)
+  assert.match(events[1].evidence.find(item => item.detail.includes('前後半年'))?.detail ?? '', /2009年11月26日/)
+  assert.ok(!events[4].evidence.some(item => item.westernTransit))
+})
+
 test('life events: input validation and anonymised validation record', async () => {
   const { parseLifeEvent, toValidationRecord } = await import('./events.js')
   assert.equal(parseLifeEvent({ year: 1990, kind: 'start' }, 1995, 2026), null)
@@ -373,26 +386,20 @@ test('年表 (life events): wording only — same judgement, the event is restat
   }
 })
 
-test('couple × 年表: only your relationship events from the meeting year on, wording only, not for crush/friend', async () => {
-  const { COUPLE_SAMPLES, SAMPLE_RANGE } = await import('./samples.js')
+test('couple chronology uses explicitly linked events and keeps personal entries out of the pair', async () => {
+  const { COUPLE_SAMPLES } = await import('./samples.js')
   const { buildCoupleTimelineV3 } = await import('./couple.js')
-  const events = [{ year: 2016, kind: 'breakup' }, { year: 2021, kind: 'encounter' }, { year: 2022, month: 5, kind: 'start' }, { year: 2025, kind: 'marriage' }]
-  for (const [name, c] of Object.entries(COUPLE_SAMPLES)) {
-    for (const style of ['simple', 'detailed'] as const) {
-      const base = buildCoupleTimelineV3({ ...c, referenceYear: SAMPLE_RANGE.nowYear, style })
-      const withEv = buildCoupleTimelineV3({ ...c, self: { ...c.self, lifeEvents: events as any }, referenceYear: SAMPLE_RANGE.nowYear, style })
-      // v2.16: your 年表 may change a pair judgement only through the marriage-years window
-      withEv.entries.forEach((e: any, k: number) => {
-        const a = e.card && (e.card as any).coupleV3Calculation.decision, b0 = base.entries[k].card && (base.entries[k].card as any).coupleV3Calculation.decision
-        if (a && b0 && JSON.stringify(a.stage) === JSON.stringify(b0.stage)) assert.deepEqual(a, b0, `${name} ${e.year} decision`)
-      })
-      const text = withEv.entries.filter((e: any) => e.card).map((e: any) => e.card.sections.map((s: any) => s.body).join('')).join('')
-      assert.ok(!text.includes('2016年の'), `${name}: an event before the meeting year is used`)
-      const used = /あなたの年表では/.test(text)
-      if (['crush', 'friend'].includes(name)) assert.ok(!used, `${name}: 年表 used`)
-      else if (c.meetingYear <= 2022) assert.ok(used, `${name}: 年表 not used`)
-    }
-  }
+  const base = COUPLE_SAMPLES.partnered
+  const params = { ...base, referenceYear: 2026, endYear: 2030 }
+  const personalEvents = [{ year: 2022, kind: 'breakup' as const }, { year: 2023, kind: 'marriage' as const }]
+  const partnerEvents = [{ year: 2021, kind: 'start' as const }, { year: 2024, month: 10, kind: 'breakup' as const }]
+  const withPersonal = buildCoupleTimelineV3({ ...params, self: { ...base.self, lifeEvents: personalEvents } })
+  assert.deepEqual(withPersonal.entries, buildCoupleTimelineV3(params).entries)
+  const withBoth = buildCoupleTimelineV3({ ...params, self: { ...base.self, lifeEvents: personalEvents, partnerEvents } })
+  const stage = (year: number) => (withBoth.entries.find(row => row.year === year)?.card as any).coupleV3Calculation.decision.stage
+  assert.deepEqual(stage(2023), { kind: 'dating', k: 2 })
+  assert.equal(stage(2025), null)
+  assert.match(withBoth.entries.find(row => row.year === 2024)!.card!.summary, /10月.*別れ/)
 })
 
 test('couple: 揺れやすい年 only for married couples (v2.21), on moving/trust years, never on the meeting or 婚期 year; no 別れ wording', async () => {
@@ -418,18 +425,20 @@ test('couple: 揺れやすい年 only for married couples (v2.21), on moving/tru
   // v2.22: with a 年表 marriage after the meeting, no 揺れやすい年 up to the marriage year
   const m = COUPLE_SAMPLES.married
   const wed = m.meetingYear + 3
-  const r2 = buildCoupleTimelineV3({ ...m, self: { ...m.self, lifeEvents: [{ year: wed, kind: 'marriage' }] as any }, referenceYear: SAMPLE_RANGE.nowYear, style: 'simple' })
+  const r2 = buildCoupleTimelineV3({ ...m, self: { ...m.self, partnerEvents: [{ year: wed, kind: 'marriage' }] }, referenceYear: SAMPLE_RANGE.nowYear, style: 'simple' })
   for (const e of r2.entries) if (e.card && e.year <= wed) assert.ok(!e.card.tags.includes('#揺れやすい年'), `married ${e.year}: 揺れやすい年 before the marriage`)
 })
 
-test('v2.19/v2.25 partnerSince: the single timeline opens a dating window from the meeting year; 婚期 only by the regular condition (no guarantee); saved cards re-render with it', async () => {
+test('single timeline dates a relationship from a linked start; saved cards reproduce the window without guaranteeing a marriage year', async () => {
   const { TIMELINE_V3_SAMPLES } = await import('./samples.js')
   const { decideYear, timelineContext } = await import('./signals.js')
   const { replaceTimelineV3, refreshSavedTimelineV3Cards } = await import('./index.js')
   let windowsWithout = 0
   for (const [name, base] of Object.entries(TIMELINE_V3_SAMPLES)) {
     const since = Number(base.birthDate!.slice(0, 4)) + 26
-    const input = { ...base, relationshipStatus: 'partnered' as const, partnerSince: since }
+    const meeting = { ...base, relationshipStatus: 'partnered' as const, partnerSince: since }
+    assert.notEqual(decideYear(timelineContext(meeting)!, since + 1).stage?.kind, 'dating')
+    const input = { ...meeting, partnerEvents: [{ year: since, kind: 'start' as const }] }
     const ctx = timelineContext(input)!
     const win = [1, 2, 3].map(k => decideYear(ctx, since + k))
     win.forEach((d, k) => assert.equal(d.stage?.kind, 'dating', `${name} ${since + k + 1} stage`))
@@ -444,61 +453,46 @@ test('v2.19/v2.25 partnerSince: the single timeline opens a dating window from t
   assert.ok(windowsWithout > 0, 'every dating window still has a 婚期: guarantee not removed?')
 })
 
-test('v2.21 couple dating window: 1年目 #出会いが深まる時期 (opens with the meeting line), 2〜3年目 #関係の分かれ道, 4年目 #関係の形が決まる時期; no guaranteed 婚期', async () => {
+test('couple dating window starts at recorded dating and keeps the existing stage labels', async () => {
   const { COUPLE_SAMPLES, SAMPLE_RANGE } = await import('./samples.js')
   const { buildCoupleTimelineV3, pairBase, pairContexts, pairStatus } = await import('./couple.js')
   for (const name of ['partnered', 'engaged'] as const) {
-    const c = COUPLE_SAMPLES[name]
+    const sample = COUPLE_SAMPLES[name]
+    const start = sample.meetingYear + 1
+    const c = { ...sample, self: { ...sample.self, partnerEvents: [{ year: start, kind: 'start' as const }] } }
     const r = buildCoupleTimelineV3({ ...c, referenceYear: SAMPLE_RANGE.nowYear, style: 'simple' })
     const [a, b] = pairContexts(c.self, c.partner, pairStatus(c.relationshipLabel), c.meetingYear)
     const expect: Record<number, string> = { 1: '#出会いが深まる時期', 2: '#関係の分かれ道', 3: '#関係の分かれ道', 4: '#関係の形が決まる時期' }
     for (const k of [1, 2, 3, 4]) {
-      const e: any = r.entries.find((x: any) => x.year === c.meetingYear + k)
+      const e: any = r.entries.find((x: any) => x.year === start + k)
       if (!e?.card) continue
       assert.ok(e.card.tags.includes(expect[k]), `${name} k=${k}: ${e.card.tags}`)
-      if (k === 1) assert.ok(e.card.summary.startsWith('出会ってまだ間もないこの年は'), `${name} k=1: ${e.card.summary.slice(0, 30)}`)
+      if (k === 1) assert.ok(e.card.summary.startsWith('関係が始まってまだ間もないこの年は'), `${name} k=1: ${e.card.summary.slice(0, 30)}`)
       const d = e.card.coupleV3Calculation.decision
       assert.equal(d.marriage, pairBase(a!, b!, pairStatus(c.relationshipLabel), e.year, c.meetingYear).d.marriage, `${name} ${e.year}: 婚期 only from the signals`)
     }
   }
 })
 
-test('v2.23 meeting year for every romantic label: crush / former / married windows with their own wording; single timeline partnerKind', async () => {
-  const { COUPLE_SAMPLES, SAMPLE_RANGE, TIMELINE_V3_SAMPLES } = await import('./samples.js')
+test('a meeting, crush or former label alone does not create a dating window', async () => {
+  const { COUPLE_SAMPLES } = await import('./samples.js')
   const { buildCoupleTimelineV3 } = await import('./couple.js')
-  const { decideYear, timelineContext } = await import('./signals.js')
-  const { timelineV3Cards } = await import('./compose.js')
-  const { depthParts } = await import('./depth.js')
-  const T = depthParts().stage.toned
-  const has = (text: string, kind: string, n: number) => Object.values(T.body[kind] as Record<string, string[]>).some(v => text.includes(v[n].replace(/です。$/, '')))
-  for (const name of ['crush', 'former', 'married'] as const) {
-    const c = COUPLE_SAMPLES[name]
-    const r = buildCoupleTimelineV3({ ...c, referenceYear: SAMPLE_RANGE.nowYear, style: 'simple' })
-    for (const k of [1, 2, 3, 4]) {
-      const e: any = r.entries.find((x: any) => x.year === c.meetingYear + k)
-      if (!e?.card) continue
-      assert.ok(e.card.tags.some((t: string) => ['#出会いが深まる時期', '#関係の分かれ道', '#関係の形が決まる時期', '#暮らしの形が固まる時期'].includes(t)), `${name} k=${k}: ${e.card.tags}`)
-      assert.ok(has(e.card.summary, name, k === 1 ? 0 : 1), `${name} k=${k}: ${e.card.summary.slice(0, 80)}`)
-      if (name === 'married') {
-        assert.ok(!e.card.tags.includes('#揺れやすい年') && !e.card.tags.includes('#関係の分かれ道'), `married k=${k}: ${e.card.tags}`)
-        if (k >= 2) assert.ok(!/結婚/.test(e.card.summary.split('。').find((x: string) => x.includes('出会いから')) ?? ''), `married k=${k}: 結婚 in the window line`)
-      }
-      if (name === 'former') assert.ok(!/一緒に歩む|距離が縮まり、相手/.test(e.card.summary), `former k=${k}: together wording`)
+  for (const kind of ['crush', 'former', 'married', 'partnered'] as const) {
+    const c = COUPLE_SAMPLES[kind]
+    const pair = buildCoupleTimelineV3({ ...c, referenceYear: 2026 })
+    for (const entry of pair.entries) {
+      if (entry.card) assert.equal((entry.card as any).coupleV3Calculation.decision.stage, null)
     }
   }
   const base = TIMELINE_V3_SAMPLES.nagoya_1995_female
-  const since = 2021
-  const input = { ...base, relationshipStatus: 'single' as const, partnerSince: since, partnerKind: 'crush' as const }
-  const ctx = timelineContext(input)!
-  for (const k of [1, 2, 3]) {
-    const d = decideYear(ctx, since + k)
-    assert.equal(d.stage?.kind, 'dating'); assert.equal(d.stage?.via, 'crush'); assert.equal(d.marriage, false)
+  const lifeEvents = [{ year: 2025, month: 3, kind: 'encounter' as const }, { year: 2025, month: 10, kind: 'breakup' as const }]
+  for (const partnerKind of ['crush', 'former'] as const) {
+    const ctx = timelineContext({ ...base, relationshipStatus: 'single', partnerSince: 2025, partnerKind, lifeEvents })!
+    assert.notEqual(decideYear(ctx, 2026).stage?.kind, 'dating')
+    assert.equal(decideYear(ctx, 2026).marriage, false)
   }
-  const text = (timelineV3Cards(input, since + 1, since + 3, 2026, 'simple') as any[]).map(c => c.summary).join('')
-  assert.ok(!/出会って|関係が始まって|二人/.test(text), 'self timeline must not narrate the selected relationship duration')
-  assert.ok(Object.values(depthParts().stage.selfDating as Record<string, string[]>).flat().some(x => text.includes(x.replace(/です。$/, ''))))
-  // without partnerKind, partnerSince still counts for partnered people only (v2.19)
-  assert.notEqual(decideYear(timelineContext({ ...base, relationshipStatus: 'single', partnerSince: since })!, since + 1).stage?.kind, 'dating')
+  const ambiguous = timelineContext({ ...base, lifeEvents: [{ year: 2025, kind: 'start' }, { year: 2025, month: 10, kind: 'breakup' }] })!
+  assert.notEqual(decideYear(ambiguous, 2026).stage?.kind, 'dating')
 })
 
 test('v2.24 the window line follows the year\'s fortune: forward / review / both / steady (single and couple)', async () => {
@@ -511,7 +505,7 @@ test('v2.24 the window line follows the year\'s fortune: forward / review / both
   const seen = new Set<string>()
   for (const [name, base] of Object.entries(TIMELINE_V3_SAMPLES)) {
     for (const since of [2016, 2019, 2022]) {
-      const ctx = timelineContext({ ...base, relationshipStatus: 'partnered', partnerSince: since })!
+      const ctx = timelineContext({ ...base, relationshipStatus: 'partnered', partnerSince: since, partnerEvents: [{ year: since, kind: 'start' }] })!
       for (const k of [1, 2, 3]) {
         const d = decideYear(ctx, since + k)
         if (d.ageBand !== 'adult' || d.stage?.kind !== 'dating') continue
@@ -524,7 +518,8 @@ test('v2.24 the window line follows the year\'s fortune: forward / review / both
   }
   assert.ok(seen.size >= 3, `tones seen: ${[...seen]}`)
   // couple: the 2〜3年目 hint matches the tone of the line
-  const c = COUPLE_SAMPLES.partnered
+  const sample = COUPLE_SAMPLES.partnered
+  const c = { ...sample, self: { ...sample.self, partnerEvents: [{ year: sample.meetingYear, kind: 'start' as const }] } }
   const r = buildCoupleTimelineV3({ ...c, referenceYear: SAMPLE_RANGE.nowYear, style: 'simple' })
   for (const k of [2, 3]) {
     const e: any = r.entries.find((x: any) => x.year === c.meetingYear + k)
@@ -546,9 +541,10 @@ test('v2.24 with the partner\'s birth data, the single timeline\'s window line u
   for (const name of ['partnered', 'crush', 'former'] as const) {
     const c = COUPLE_SAMPLES[name]
     const kind = name
-    const input = { ...c.self, partnerSince: c.meetingYear, partnerKind: kind, partnerBirth: c.partner as any }
+    const partnerEvents = kind === 'partnered' ? [{ year: c.meetingYear, kind: 'start' as const }] : []
+    const input = { ...c.self, partnerSince: c.meetingYear, partnerKind: kind, partnerBirth: c.partner as any, partnerEvents }
     const ctx = timelineContext(input)!
-    const [a, b] = pairContexts(c.self, c.partner, name, c.meetingYear)
+    const [a, b] = pairContexts({ ...c.self, partnerEvents }, c.partner, name, c.meetingYear)
     for (const k of [1, 2, 3]) {
       const y = c.meetingYear + k
       const r = composeYear(ctx, y, 2026)
@@ -564,7 +560,7 @@ test('v2.24 with the partner\'s birth data, the single timeline\'s window line u
       assert.ok(!('partnerBirth' in meta.input) && !JSON.stringify(meta).includes(c.partner.birthDate!), `${name}: partner birth stored`)
       assert.ok(timelineV3CardIsValid(card), `${name} ${card.id}: contract parity with stored tones`)
     }
-    const refreshed = refreshSavedTimelineV3Cards(report.cards, { ...c.self } as any, 2026, undefined, c.meetingYear, kind, c.partner as any)
+    const refreshed = refreshSavedTimelineV3Cards(report.cards, { ...c.self, partnerEvents } as any, 2026, undefined, c.meetingYear, kind, c.partner as any)
     assert.deepEqual(refreshed.map(x => x.summary), report.cards.map(x => x.summary), `${name}: refresh with partnerBirth`)
   }
 })
@@ -598,8 +594,133 @@ test('couple wording does not assign a personal marriage record to the selected 
     const base = COUPLE_SAMPLES[name]
     const result = buildCoupleTimelineV3({ ...base, meetingYear: 2018, referenceYear: 2026, endYear: 2026, self: { ...base.self, lifeEvents: [{ kind: 'marriage', year: 2020 }] } })
     const text = result.entries.flatMap(e => e.card ? [e.card.summary, ...e.card.sections!.map(s => s.body)] : []).join('\n')
-    assert.ok(text.includes('あなたの年表では、この年に結婚'))
+    assert.ok(!text.includes('あなたの年表では、この年に結婚'))
     assert.ok(!/結婚のあったこの年の二人|結婚から\d+年|暮らしの役割分担/.test(text))
-    assert.ok(text.includes('ご自身の年表にある結婚を、今はどう振り返りますか。'))
+    assert.ok(!text.includes('ご自身の年表にある結婚を、今はどう振り返りますか。'))
+  }
+})
+
+test('review-only signals cannot meet the couple marriage condition even inside a dating window', async () => {
+  const { buildCoupleTimelineV3 } = await import('./couple.js')
+  const sample = TIMELINE_V3_SAMPLES.nagoya_1995_female
+  const params = {
+    self: { ...sample, partnerEvents: [{ year: 2024, kind: 'start' as const }] },
+    partner: { birthDate: '1995-02-26', gender: 'male', birthTimeZone: 'Asia/Tokyo' },
+    meetingYear: 2024, referenceYear: 2026, endYear: 2030,
+  }
+  const partner = buildCoupleTimelineV3({ ...params, relationshipLabel: 'お付き合い中' })
+  const review = partner.entries.find(row => row.year === 2026)!.card as any
+  assert.equal(review.coupleV3Calculation.decision.relSelf, 1)
+  assert.equal(review.coupleV3Calculation.decision.relPartner, 1)
+  assert.equal(review.coupleV3Calculation.decision.theme, 'trust')
+  assert.equal(review.coupleV3Calculation.decision.marriage, false)
+  assert.ok(!review.tags.includes('#結びつきの時期'))
+  assert.ok(!partner.entries.find(row => row.year === 2030)!.card?.tags.includes('#結びつきの時期'))
+  const progressing = buildCoupleTimelineV3({
+    ...params, partner: { ...params.partner, birthDate: '1995-02-22' }, relationshipLabel: 'お付き合い中',
+  })
+  assert.ok(!progressing.entries.find(row => row.year === 2027)!.card?.tags.includes('#結びつきの時期'))
+  const corroborated = buildCoupleTimelineV3({
+    ...params, partner: { ...params.partner, birthDate: '1995-02-20' }, relationshipLabel: 'お付き合い中',
+  })
+  assert.ok(corroborated.entries.find(row => row.year === 2027)!.card?.tags.includes('#結びつきの時期'))
+  for (const relationshipLabel of ['元恋人', '片思い', '友人']) {
+    const result = buildCoupleTimelineV3({ ...params, relationshipLabel })
+    assert.ok(result.entries.every(row => !row.card?.tags.includes('#結びつきの時期')))
+  }
+  const self = timelineContext({ ...sample, relationshipStatus: 'partnered', partnerSince: 2020 })!
+  assert.deepEqual(yearSignals(self, 2021).relationship.hits.map(h => h.id), ['TL3-R2'])
+  assert.equal(yearSignals(self, 2021).relationship.dt7, true)
+  assert.equal(decideYear(self, 2021).marriage, false)
+})
+
+test('decade caps count only the years assigned to their own window', async () => {
+  const { capWindow } = await import('./signals.js')
+  const ctx = timelineContext(TIMELINE_V3_SAMPLES.nagoya_1995_female)!
+  assert.equal(capWindow(ctx, 2019).id, 'daiun:庚辰')
+  assert.equal(capWindow(ctx, 2021).id, 'daiun:辛巳')
+  assert.deepEqual(Array.from({ length: 10 }, (_, i) => i + 2020).filter(year => decideYear(ctx, year).career), [2020, 2021, 2028])
+})
+
+test('三合 requires the third distinct branch for both year evidence and activity scoring', async () => {
+  const { annualBranchRelations, branchRelations } = await import('./signals.js')
+  const ctx = timelineContext(TIMELINE_V3_SAMPLES.nagoya_1995_female)!
+  assert.ok(!branchRelations('寅', '戌', ['寅']).includes('三合'))
+  assert.ok(!annualBranchRelations(ctx, 2027, '亥', '未').includes('三合'))
+  assert.ok(annualBranchRelations(ctx, 2030, '寅', '戌').includes('三合'))
+  assert.ok(yearSignals(ctx, 2030).career.hits.some(hit => hit.id === 'TL3-C2' && hit.detail.includes('三合')))
+  assert.ok(!yearSignals(ctx, 2038).career.hits.some(hit => hit.id === 'TL3-C2'))
+})
+
+test('recorded months use real period overlap and event direction', async () => {
+  const { readLifeEvent } = await import('./events.js')
+  const ctx = timelineContext(TIMELINE_V3_SAMPLES.nagoya_1995_female)!
+  const evaluate = (month: number, kind: 'encounter' | 'breakup') => readLifeEvent(ctx, { year: 2016, month, kind }, 2026)
+  const feb = evaluate(2, 'encounter')
+  assert.deepEqual(feb.meta.baziYears, [2015, 2016])
+  assert.equal(feb.match, 'none')
+  assert.equal(evaluate(5, 'encounter').match, 'partial')
+  assert.equal(evaluate(5, 'encounter').overlap, false)
+  assert.equal(evaluate(6, 'encounter').match, 'full')
+  assert.equal(evaluate(6, 'breakup').match, 'none')
+})
+
+test('Nagoya spelling variants retain the same house, with cross-target samples separated from move candidates', () => {
+  const sample = TIMELINE_V3_SAMPLES.nagoya_1995_female
+  const contexts = ['愛知県', '愛知県名古屋市', '名古屋市'].map(birthplace => timelineContext({ ...sample, birthplace })!)
+  assert.ok(contexts.every(ctx => ctx.vedic?.lagnaSign != null && !decideYear(ctx, 2016).move))
+  for (const ctx of contexts) {
+    const transit = yearSignals(ctx, 2016).transits.home!
+    assert.equal(transit.sameTarget, 0)
+    assert.equal(transit.crossTarget, 5)
+    assert.equal(transit.samples.length, 5)
+    assert.ok(transit.samples.every(sample => !sample.shared.length && sample.sampleAt.endsWith('T03:00:00.000Z')))
+  }
+  assert.deepEqual(yearSignals(contexts[0], 2016).move, yearSignals(contexts[2], 2016).move)
+  const unknown = timelineContext({ ...sample, birthplace: '', birthTimeZone: 'Asia/Tokyo' })!
+  assert.equal(unknown.vedic?.lagnaSign, null)
+  assert.equal(unknown.vedic?.moonSidereal, contexts[0].vedic?.moonSidereal)
+})
+
+test('the quest and year cards share progress evidence and use independent marriage grounds', async () => {
+  const { calcShichuResult } = await import('../../divination/index.js')
+  const { businessTiming } = await import('./businessTiming.js')
+  const ctx = timelineContext(TIMELINE_V3_SAMPLES.nagoya_1995_female)!
+  const calculated = calcShichuResult(1995, 2, 20, 3, 2, 'female', { from: 2026, to: 2035 }, '名古屋市')
+  const timing = calculated.timing!
+  const entries = new Map(timing.annual.map(row => [row.year, row]))
+  const evidence = yearSignals(ctx, 2027).relationship.evidence
+  assert.deepEqual(entries.get(2027)!.relationshipEvidence, evidence)
+  assert.equal(new Set(evidence.map(item => item.origin.id)).size, 1)
+  assert.deepEqual(evidence.map(item => item.rule), ['spouse_branch', 'day_union'])
+  assert.deepEqual(evidence.map(item => item.purpose), ['progress', 'progress'])
+  assert.match(entries.get(2027)!.relationshipBasis[0], /年支未.*蔵干己.*正官.*日支と六合/)
+  assert.equal(evidence[0].period.calendar, 'solar-year')
+  assert.deepEqual(timing.marriageCandidates.map(row => row.year), [2029])
+  assert.deepEqual([2032, 2033].map(year => entries.get(year)!.relationshipEvidence.find(e => e.purpose === 'review')?.label),
+    ['日支と冲（関係が動きやすい）', '日支と害'])
+  assert.deepEqual([2028, 2029].map(year => entries.get(year)!.yearContext.find(note => note.includes('空亡'))?.includes('申酉空亡')), [true, true])
+  const strength = calculated.strength!
+  assert.equal(ctx.strength?.label, strength.label)
+  assert.deepEqual(ctx.strength?.favorableElements, strength.favorableElements)
+  const work = [2027, 2029, 2031].map(year => businessTiming(ctx.natal.natal, yearSignals(ctx, year)))
+  assert.deepEqual(work.map(item => item?.phase), ['trial', 'publish', 'review'])
+  assert.match(work[1]!.period.label, /2029年11月26日〜2030年2月.*立春/)
+  const cards = timelineV3Cards(TIMELINE_V3_SAMPLES.nagoya_1995_female, 1995, 2036, 2026, 'simple', true)
+  const byYear = (year: number) => cards.find(card => card.id === 'turning-year-' + year)!
+  for (const [year, theme] of [
+    [1999, /暮らす場所/], [2007, /活動先/], [2009, /所属/], [2010, /習慣/], [2015, /住まい/],
+    [2017, /役割/], [2024, /責任/], [2025, /一対一の合意/], [2027, /試作.*暮らし/], [2030, /採算/],
+    [2032, /条件を決め直す/], [2033, /負担の配分/], [2034, /教える仕事/], [2035, /育て/], [2036, /届ける/],
+  ] as const) assert.match(byYear(year).title, theme)
+  assert.equal(byYear(2027).marriageTimingKind, undefined)
+  assert.equal(byYear(2029).marriageTimingKind, 'formalization')
+  assert.equal(byYear(2032).marriageTimingKind, 'reassessment')
+  assert.equal(byYear(2033).marriageTimingKind, 'reassessment')
+  assert.equal(byYear(2036).evidence.find(item => item.businessTiming)?.businessTiming?.phase, 'publish')
+  for (const year of [2028, 2029]) {
+    const business = byYear(year).evidence.find(item => item.businessTiming)?.businessTiming
+    assert.equal(business?.phase, 'publish')
+    assert.match(business!.period.label, /2028年11月18日〜2029年7月/)
   }
 })

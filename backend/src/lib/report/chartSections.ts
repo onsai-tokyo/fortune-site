@@ -41,6 +41,12 @@ export function buildChartSections(calculatedData: unknown): ChartSection[] {
     label: text(item.label), kanshi: text(item.kanshi), stemTenGod: text(item.stemTenGod),
     hidden: Array.isArray(item.hiddenStems) ? item.hiddenStems.map(value => { const hidden = record(value); return `${text(hidden.stem)} ${text(hidden.tenGod)}` }).join('・') : '—',
   })) : fallbackPillars.map(item => ({ ...item, stemTenGod: '—', hidden: '—' }))
+  const clocks = record(data.birthClocks)
+  const solarHour = text(clocks.apparentHourPillar, '')
+  const basisNote = solarHour
+    ? `真太陽時 ${text(record(clocks.apparent).time)} ${solarHour}${clocks.primaryConvention === 'apparent-solar' ? '（主案）' : ''}。日本標準時 ${text(record(clocks.standard).time)} ${text(clocks.standardHourPillar)}。`
+    : clocks.status === 'uncertain-minute' ? '記録された1分間で真太陽時の時区分が切り替わるため、真太陽時の時柱を保留しています。'
+      : undefined
 
   const scores = record(record(data.elementBalance).scores)
   const elementBars = ['木', '火', '土', '金', '水'].map(label => {
@@ -57,7 +63,12 @@ export function buildChartSections(calculatedData: unknown): ChartSection[] {
   const kyusei = record(data.kyuseiProfile)
   const numerology = record(data.numerologyProfile)
   const ziwei = record(data.ziwei)
-  const palaces = Array.isArray(ziwei.palaces) ? ziwei.palaces.map(record) : []
+  const solarZiwei = record(ziwei.apparentSolar)
+  const primaryPalaces = ziwei.primaryConvention === 'apparent-solar' && Array.isArray(solarZiwei.palaces) ? solarZiwei.palaces : ziwei.palaces
+  const palaces = Array.isArray(primaryPalaces) ? primaryPalaces.map(record) : []
+  const ziweiNote = primaryPalaces === solarZiwei.palaces && Array.isArray(primaryPalaces)
+    ? `真太陽時（主案） 命宮 ${text(solarZiwei.soul)}・身宮 ${text(palaces.find(item => item.isBodyPalace === true)?.earthlyBranch)}。標準時の命宮 ${text(ziwei.earthlyBranchOfSoulPalace)}`
+    : `日本標準時 命宮 ${text(ziwei.earthlyBranchOfSoulPalace)}・身宮 ${text(ziwei.earthlyBranchOfBodyPalace)}`
   const ziweiNames = ['命宮', '官禄宮', '財帛宮', '夫妻宮', '遷移宮', '福徳宮']
   const ziweiGrid = ziweiNames.map(name => {
     if (ziwei.available !== true) return { position: name, value: '—（出生時刻が必要）' }
@@ -66,9 +77,28 @@ export function buildChartSections(calculatedData: unknown): ChartSection[] {
     const stars = Array.isArray(palace.majorStars) ? palace.majorStars.map(value => text(record(value).name)).filter(value => value !== '—') : []
     return { position: name, value: stars.join('・') || '主星なし' }
   })
+  const western = record(record(data.astrology).western)
+  const westernPlanets = Array.isArray(western.planets) ? western.planets.map(record) : []
+  const placement = (item: JsonRecord) => {
+    const degree = number(item.degree)
+    return degree === null ? '保留' : `${text(item.sign)} ${degree.toFixed(2)}°`
+  }
+  const westernSection: ChartSection[] = westernPlanets.length ? [{
+    id: 'chart-western', system: '西洋占星術', title: '西洋占星術の出生図', layout: 'table',
+    table: {
+      headers: ['天体・軸', '位置', 'ハウス'],
+      rows: [
+        ...westernPlanets.map(item => [text(item.name), placement(item), number(item.house) ? `第${item.house}室` : '保留']),
+        ...([['ascendant', 'ASC'], ['midheaven', 'MC'], ['descendant', 'DSC'], ['nadir', 'IC']] as const)
+          .map(([key, name]) => [name, placement(record(western[key])), '—']),
+      ],
+    },
+    note: record(western.houses).system === 'Placidus' ? 'トロピカル方式・プラシーダスのハウス' : 'トロピカル方式。出生地が分かると軸とハウスを算出できます。',
+  }] : []
 
   return [
-    { id: 'chart-four-pillars', system: '四柱推命', title: '四柱推命', layout: 'table', table: { headers: ['柱', '干支', '通変星', '蔵干'], rows: pillars.map(item => [item.label, item.kanshi, item.stemTenGod, item.hidden]) } },
+    { id: 'chart-four-pillars', system: '四柱推命', title: '四柱推命', layout: 'table', table: { headers: ['柱', '干支', '通変星', '蔵干'], rows: pillars.map(item => [item.label, item.kanshi, item.stemTenGod, item.hidden]) },
+      ...(basisNote && { note: basisNote }) },
     { id: 'chart-elements', system: '五行', title: '五行バランス', layout: 'bars', bars: elementBars, note: text(record(data.elementBalance).method, '木・火・土・金・水の配分です。0は欠落ではなく、意識して補う要素として読みます。') },
     { id: 'chart-sanmei', system: '算命学', title: '人体星図', layout: 'grid', grid: sanmeiGrid, note: `天中殺 ${text(data.chusatsu)}` },
     { id: 'chart-kyusei', system: '九星気学', title: '九星気学', layout: 'table', table: { headers: ['盤', '星'], rows: [
@@ -80,7 +110,8 @@ export function buildChartSections(calculatedData: unknown): ChartSection[] {
       { label: '態度数', value: String(number(numerology.attitudeNumber) ?? '—'), note: '第一印象と行動の入口' },
       { label: '個人年', value: String(number(numerology.personalYearNumber) ?? '—'), note: number(numerology.personalYear) ? `${numerology.personalYear}年のテーマ` : '今年のテーマ' },
     ] },
-    { id: 'chart-ziwei', system: '紫微斗数', title: '紫微斗数', layout: 'grid', grid: ziweiGrid, note: ziwei.available === true ? `命宮 ${text(ziwei.earthlyBranchOfSoulPalace)}・身宮 ${text(ziwei.earthlyBranchOfBodyPalace)}` : text(ziwei.reason, '出生時刻が必要です。') },
+    { id: 'chart-ziwei', system: '紫微斗数', title: '紫微斗数', layout: 'grid', grid: ziweiGrid, note: ziwei.available === true ? ziweiNote : text(ziwei.reason, '出生時刻が必要です。') },
+    ...westernSection,
     { id: 'chart-lunar', system: '宿曜・納音', title: '宿曜・納音', layout: 'list', list: [
       { label: '本命宿', value: sukuyoName ? `${sukuyoName}宿` : '—' }, { label: '納音', value: nayinName },
     ] },
