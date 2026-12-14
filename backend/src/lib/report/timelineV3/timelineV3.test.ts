@@ -340,7 +340,7 @@ test('simple style: a short main reading, optional action and birth-input guidan
   const check = (name: string, c: any, adult: boolean, past: boolean) => {
     assert.equal(c.sections[0].body, c.summary)
     assert.ok(c.sections.length <= 4, `${name} ${c.id} sections`)
-    assert.ok(c.sections.slice(1).every((s: { heading: string }) => ['根拠と期間', '読みの前提', '仕事のアイデアを形にするなら'].includes(s.heading)), `${name} ${c.id} section headings`)
+    assert.ok(c.sections.slice(1).every((s: { heading: string }) => ['根拠と期間', '読みの前提', '仕事のアイデアを形にするなら', '二人の暮らしを考える時期'].includes(s.heading)), `${name} ${c.id} section headings`)
     const n = [...c.summary].length
     if (adult) assert.ok(n >= 120 && n <= 330, `${name} ${c.id} length ${n}`)
     assert.equal(containsJargon(c.summary), false, `${name} ${c.id}: ${findJargon(c.summary)}`)
@@ -727,7 +727,7 @@ test('the quest and year cards share progress evidence and use independent marri
   assert.deepEqual(evidence.map(item => item.purpose), ['progress', 'progress'])
   assert.match(entries.get(2027)!.relationshipBasis[0], /年支未.*蔵干己.*正官.*日支と六合/)
   assert.equal(evidence[0].period.calendar, 'solar-year')
-  assert.deepEqual(timing.marriageCandidates.map(row => row.year), [2029])
+  assert.deepEqual(timing.marriageCandidates.map(row => row.year), [2027, 2029])
   assert.deepEqual([2032, 2033].map(year => entries.get(year)!.relationshipEvidence.find(e => e.purpose === 'review')?.label),
     ['日支と冲（関係が動きやすい）', '日支と害'])
   assert.deepEqual([2028, 2029].map(year => entries.get(year)!.yearContext.find(note => note.includes('空亡'))?.includes('申酉空亡')), [true, true])
@@ -744,7 +744,16 @@ test('the quest and year cards share progress evidence and use independent marri
     [2017, /役割/], [2024, /責任/], [2025, /一対一の合意/], [2027, /試作.*暮らし/], [2030, /採算/],
     [2032, /条件を決め直す/], [2033, /負担の配分/], [2034, /教える仕事/], [2035, /育て/], [2036, /届ける/],
   ] as const) assert.match(byYear(year).title, theme)
-  assert.equal(byYear(2027).marriageTimingKind, undefined)
+  assert.equal(byYear(2027).marriageTimingKind, 'formalization')
+  const monthly = byYear(2027).sections!.find(section => section.heading === '二人の暮らしを考える時期')!
+  assert.equal(monthly.body, entries.get(2027)!.marriageCandidate.condition)
+  assert.match(monthly.body, /交際が進んでいる場合.*2027年4月10日/)
+  assert.ok(monthly.evidence.some(item => item.relationship?.every(hit => hit.period.calendar === 'solar-month')))
+  assert.ok(byYear(2027).tags.includes('#婚期の候補（条件付き）'))
+  const [married] = timelineV3Cards({ ...TIMELINE_V3_SAMPLES.nagoya_1995_female, relationshipStatus: 'married' }, 2027, 2027, 2026, 'simple')
+  assert.ok(married.tags.includes('#関係・暮らしの節目'))
+  assert.ok(married.tags.every(tag => !tag.includes('婚期')))
+  assert.match(married.sections!.find(section => section.heading === monthly.heading)!.body, /住む場所や家事の分担/)
   assert.equal(byYear(2029).marriageTimingKind, 'formalization')
   assert.equal(byYear(2032).marriageTimingKind, 'reassessment')
   assert.equal(byYear(2033).marriageTimingKind, 'reassessment')

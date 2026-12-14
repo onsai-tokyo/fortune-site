@@ -36,20 +36,26 @@ export function evidencePeriod(calendar: 'solar-year' | 'solar-month' | 'vimshot
 
 export const solarYearPeriod = (year: number) => evidencePeriod('solar-year', lichunInstant(year), lichunInstant(year + 1))
 
-const solarMonthCache = new Map<number, ReturnType<typeof evidencePeriod>>()
-export function solarMonthPeriod(year: number, month: number) {
+const solarMonthCache = new Map<number, { pillar: string; period: ReturnType<typeof evidencePeriod> }>()
+export function solarMonth(year: number, month: number) {
   const key = year * 12 + month
   const saved = solarMonthCache.get(key)
   if (saved) return saved
   type Jie = { getSolar(): { toYmdHms(): string } }
   const lunar = solarTermCursor(year, month, 15, 12, 0).getLunar() as unknown as {
     getPrevJie(wholeDay: boolean): Jie; getNextJie(wholeDay: boolean): Jie
+    getMonthInGanZhiExact(): string
   }
-  const period = evidencePeriod('solar-month', calendarSolarInstant(lunar.getPrevJie(false).getSolar()),
-    calendarSolarInstant(lunar.getNextJie(false).getSolar()))
-  solarMonthCache.set(key, period)
-  return period
+  const result = {
+    pillar: lunar.getMonthInGanZhiExact(),
+    period: evidencePeriod('solar-month', calendarSolarInstant(lunar.getPrevJie(false).getSolar()),
+      calendarSolarInstant(lunar.getNextJie(false).getSolar())),
+  }
+  solarMonthCache.set(key, result)
+  return result
 }
+
+export const solarMonthPeriod = (year: number, month: number) => solarMonth(year, month).period
 
 export function confirmedSolarTermPillars(year: number, month: number, day: number, hour?: number) {
   if (hour !== undefined) return { year: true, month: true }

@@ -1,8 +1,9 @@
 import type { BirthClockAlternatives, BirthClockConvention } from '../birthClocks.js'
 import type { ZiweiYearComparison, ZiweiYearPlacement } from '../ziwei.js'
 import { dayVoidBranches, branchRelations } from './bazi.js'
-import type { RelationshipEvidence } from './relationshipEvidence.js'
+import type { baziRelationshipMonths, RelationshipEvidence } from './relationshipEvidence.js'
 import { westernTransitBasis, type WesternTransit } from '../westernTransits.js'
+import { monthlyMarriageMatches, monthlyMarriageText, type MonthlyMarriageMatch } from './monthlyMarriage.js'
 
 export type MarriageCandidateState = 'candidate' | 'conditional' | 'none' | 'withheld'
 export type MarriageCandidate = {
@@ -13,6 +14,7 @@ export type MarriageCandidate = {
   period?: { start: string; endExclusive: string }
   westernEpisode?: { start: string; end: string }
   westernBasis?: string[]
+  monthlyMatches?: MonthlyMarriageMatch[]
 }
 
 export const clockLabel = (convention: BirthClockConvention) => convention === 'jst' ? '日本標準時' : '真太陽時'
@@ -53,6 +55,10 @@ type TimingOptions = {
   comparison?: ZiweiYearComparison
   withheld?: boolean
   western?: () => readonly WesternTransit[]
+  monthly?: {
+    months: () => ReturnType<typeof baziRelationshipMonths>
+    western: (year: number) => readonly WesternTransit[]
+  }
 }
 
 export function listedRelationshipMilestone(value: MarriageCandidate) {
@@ -64,9 +70,21 @@ export function marriageCandidateForClocks(
   formalization: boolean, evidence: readonly RelationshipEvidence[], options: TimingOptions = {},
 ): MarriageCandidate {
   if (options.withheld) return { state: 'withheld' }
+  const annual = annualMarriageCandidate(formalization, evidence, options)
+  if (annual) return annual
+  if (options.monthly) {
+    const matches = monthlyMarriageMatches(evidence, options.monthly.months, options.monthly.western)
+    if (matches.length) return { state: 'conditional', kind: 'formalization', condition: monthlyMarriageText(matches), monthlyMatches: matches }
+  }
+  return { state: 'none' }
+}
+
+function annualMarriageCandidate(
+  formalization: boolean, evidence: readonly RelationshipEvidence[], options: TimingOptions,
+): MarriageCandidate | undefined {
   const firm: MarriageCandidate = { state: 'candidate', kind: 'formalization' }
   if (formalization) return firm
-  if (!options.comparison) return { state: 'none' }
+  if (!options.comparison) return
 
   const { standard, apparent } = options.comparison
   const charts = [
@@ -91,7 +109,7 @@ export function marriageCandidateForClocks(
 
   const review = evidence.find(item => item.rule === 'day_review')
   const spouses = charts.filter(item => item.placement.spouseOverlap)
-  if (!review || !spouses.length || !options.western) return { state: 'none' }
+  if (!review || !spouses.length || !options.western) return
   const dsc = options.western().filter(transit => transit.kind === 'aspect' && transit.angle === 0
     && transit.target === 'DSC' && transit.planet !== '木星')
   const windows = spouses.flatMap(({ convention, placement }) => {
@@ -100,7 +118,7 @@ export function marriageCandidateForClocks(
     const hits = dsc.filter(transit => transit.exact.some(hit => hit.at >= period.start && hit.at < period.endExclusive))
     return hits.length ? [{ convention, period, hits }] : []
   })
-  if (!windows.length) return { state: 'none' }
+  if (!windows.length) return
   const hits = [...new Set(windows.flatMap(window => window.hits))]
   // Preserve the same repeat episode when a retrograde contact straddles two calendar years.
   const episode = [...hits].sort((a, b) => b.exact.length - a.exact.length)[0].exact

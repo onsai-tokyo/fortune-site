@@ -11,6 +11,7 @@ import './couple.js' // v2.24: registers the two-person tone resolver used by ti
 import { decideYear, timelineContext, tenGod, branchRelations, movementQuality, wordingQuality, stageTone, type StageTone, type TimelineContext, type TimelineV3Input, type YearDecision } from './signals.js'
 import { formatMonth, transitBasis } from './vedic.js'
 import { relationshipCardEvidence } from '../../divination/relationshipEvidence.js'
+import { monthlyMarriageText } from '../../divination/monthlyMarriage.js'
 import { businessTiming } from './businessTiming.js'
 import { dateInJapan } from '../../divination/calendar.js'
 import { localTransitYear, startsChildhoodFocus } from './westernThemes.js'
@@ -26,6 +27,7 @@ type Parts = typeof import('./data/parts.json')
 let PARTS: any
 const BIRTH_INPUT_HEADING = '読みの前提'
 const BUSINESS_HEADING = '仕事のアイデアを形にするなら'
+const MONTHLY_MARRIAGE_HEADING = '二人の暮らしを考える時期'
 export function parts(): any {
   PARTS ??= JSON.parse(readFileSync(new URL('./data/parts.json', import.meta.url), 'utf8'))
   return PARTS
@@ -98,13 +100,16 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
   const extended = includeExtendedEvidence ? extendedYearEvidence(ctx, s, true) : undefined
   const focus = extended?.focus
   const marriage = extended?.marriage
-  const marriageCondition = marriage?.state === 'conditional' ? marriage.condition : undefined
+  const marriageCondition = marriage?.state === 'conditional' && !marriage.monthlyMatches ? marriage.condition : undefined
   if (extended) d.marriage = d.marriageEligible && marriage?.state === 'candidate' && marriage.kind === 'formalization'
   const g = P.tenGods[s.tenGod]
   const i = pick3(year), j = tail3(year)
   const youth = d.ageBand !== 'adult' && (d.theme === 'relationship' || d.theme === 'trust')
   const status = ctx.input.relationshipStatus ?? 'unknown'
   const past = year < nowYear
+  const married = !past && (status === 'married' || ctx.input.partnerKind === 'married')
+  const monthlyMarriage = marriage?.monthlyMatches
+    ? monthlyMarriageText(marriage.monthlyMatches, married ? 'married' : past ? 'past' : undefined) : undefined
   const ck = careerKey(ctx, year, past)
   // v2.13: the person's own 年表 (wording only; never changes the judgement)
   const life = lifeLines(ctx, d, year, nowYear)
@@ -316,6 +321,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
     { heading: past ? H.advicePast : H.advice, body: advice, evidence: [], termGloss: [] },
     ...(chapterTexts.length ? [{ heading: H.chapter, body: chapterTexts.join(''), evidence: [], termGloss: [] }] : []),
     ...(birthInputNote ? [{ heading: BIRTH_INPUT_HEADING, body: birthInputNote, evidence: [], termGloss: [] }] : []),
+    ...(monthlyMarriage ? [{ heading: MONTHLY_MARRIAGE_HEADING, body: monthlyMarriage, evidence: extended!.marriageEvidence, termGloss: [] }] : []),
     ...(business ? [{ heading: BUSINESS_HEADING, body: `${business.action}\n\n時期の目安は${business.period.label}です。`, evidence: businessEvidence, termGloss: [] }] : []),
     { heading: H.basis, body: basis.join('\n\n'), evidence, termGloss },
   ]
@@ -336,6 +342,10 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
   if (marriageCondition && marriage?.kind === 'formalization' && d.marriageEligible && !past) {
     add('tl3-marriage-clock', '#婚期の候補（条件付き）', ['ZIWEI-SPOUSE-LU'], marriageCondition, marriage.period)
   }
+  if (monthlyMarriage && !past) {
+    add('tl3-marriage-monthly', married ? '#関係・暮らしの節目' : '#婚期の候補（条件付き）',
+      ['BAZI-SPOUSE-MONTH', 'WESTERN-EXACT-AXIS'], monthlyMarriage)
+  }
   if (adult && marriage?.kind === 'reassessment') {
     add('tl3-relationship-review', '#関係・暮らしの節目', ['WESTERN-DSC', 'ZIWEI-SPOUSE-OVERLAP'], marriage.condition ?? lead, marriage.period)
   }
@@ -350,7 +360,7 @@ export function composeYear(ctx: TimelineContext, year: number, nowYear: number,
     id: `turning-year-${year}`, kind: 'timing', scope: 'self', tab: 'timing',
     title, summary: lead,
     ...(marriageCondition && { marriageCondition }),
-    ...(marriage?.kind && { marriageTimingKind: marriage.kind }),
+    ...(marriage?.kind && !(monthlyMarriage && married) && { marriageTimingKind: marriage.kind }),
     tags: ['時期', ...new Set(tags.map(t => t.label))], timelineTags: tags,
     period: { label: `${year}年（立春から翌年の立春まで）` },
     sections,
@@ -442,7 +452,7 @@ export type TimelineStyle = 'simple' | 'detailed'
  */
 export function toSimpleCard(card: ReportCard, simple: string, title?: string): ReportCard {
   const main: ReportSection = { heading: depthParts().simple.heading, body: simple, evidence: [], termGloss: [] }
-  const keep = [BIRTH_INPUT_HEADING, BUSINESS_HEADING, parts().sectionHeadings.basis]
+  const keep = [BIRTH_INPUT_HEADING, MONTHLY_MARRIAGE_HEADING, BUSINESS_HEADING, parts().sectionHeadings.basis]
   const sections = [main, ...(card.sections ?? []).filter(section => keep.includes(section.heading))]
   const withStyle = (meta: unknown) => meta && typeof meta === 'object' ? { ...(meta as object), style: 'simple' } : meta
   const c: any = card

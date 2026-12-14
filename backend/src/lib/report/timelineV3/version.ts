@@ -1,1 +1,1 @@
-export const TIMELINE_V3_VERSION = 'timeline-v3.38'
+export const TIMELINE_V3_VERSION = 'timeline-v3.39'

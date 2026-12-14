@@ -41,7 +41,7 @@ export interface ReportInput {
     solarTermBoundaryUncertain?: boolean
     decades: Array<{ startYear: number; endYear: number; startAge: number; endAge: number; kanshi: string; tenGod: string; themes: string[] }>
     annual: Array<{ year: number; age?: number; ageRange: string; kanshi: string; tenGod: string; score: number; relationshipSignals: string[]; relationshipEvents?: string[]; sanmeiSignals?: string[]; themes: string[]; monthly?: Array<{ month: number; monthLabel: string; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents?: string[]; themes: string[] }> }>
-    marriageCandidates: Array<{ year: number; age?: number; ageRange: string; kanshi: string; tenGod: string; score: number; relationshipSignals: string[]; sanmeiSignals?: string[]; themes: string[] }>
+    marriageCandidates: Array<{ year: number; age?: number; ageRange: string; kanshi: string; tenGod: string; score: number; relationshipSignals: string[]; sanmeiSignals?: string[]; themes: string[]; marriageCandidate?: import('./divination/conventionTiming.js').MarriageCandidate }>
   }
   sanmeiRelations?: {
     relations: Array<{ pillars: string; branches: string; relation: string; meaning: string }>
@@ -428,9 +428,11 @@ export function buildDeterministicReport(input: ReportInput): string {
   const decadeDetail = input.timing?.decades.map(period =>
     `**${period.startYear}〜${period.endYear}年（約${period.startAge}〜${period.endAge}歳）${period.kanshi}・${period.tenGod}：** ${period.themes.join('、')}`
   ).join('\n') ?? '出生データから大運を算出できませんでした。'
-  const marriageDetail = input.timing?.marriageCandidates.map(item =>
-    `**${item.year}年（${item.ageRange}）${item.kanshi}：** ${item.relationshipSignals.join('、')}。${item.themes.join('、')}が重なる候補年です。`
-  ).join('\n') || '単独で強く重なる候補年はありません。大運の切り替わりと実際の出会い・関係性を合わせて判断してください。'
+  const marriageDetail = input.timing?.marriageCandidates.map(item => {
+    const reading = item.marriageCandidate?.monthlyMatches ? item.marriageCandidate.condition
+      : `${item.relationshipSignals.join('、')}。${item.themes.join('、')}が重なる候補年です。`
+    return `**${item.year}年（${item.ageRange}）${item.kanshi}：** ${reading}`
+  }).join('\n') || '単独で強く重なる候補年はありません。大運の切り替わりと実際の出会い・関係性を合わせて判断してください。'
   const nearbyAnnual = input.timing?.annual.filter(item => item.year >= currentYear - 3 && item.year <= currentYear + 8) ?? []
   const annualDetail = nearbyAnnual.map(item => {
     const relationship = item.relationshipSignals.length ? ` 恋愛・結婚面では${item.relationshipSignals.join('、')}。` : ''

@@ -64,7 +64,7 @@
    "match": "none",
    "nextYears": [],
    "meta": {
-    "version": "timeline-v3.38",
+    "version": "timeline-v3.39",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2012,
@@ -197,7 +197,7 @@
     2031
    ],
    "meta": {
-    "version": "timeline-v3.38",
+    "version": "timeline-v3.39",
     "partsVersion": "timeline-v3-parts-1.6",
     "eventPartsVersion": "timeline-v3-event-parts-1.1",
     "baziYear": 2018,

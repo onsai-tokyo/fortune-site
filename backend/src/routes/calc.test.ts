@@ -22,7 +22,11 @@ import { calcAstrology } from '../lib/astrology.js'
 import { buildStructuredReport } from '../lib/reportCards.js'
 import { apparentSolarOffset, compareBirthClocks } from '../lib/birthClocks.js'
 import { westernNatal } from '../lib/westernSky.js'
-import { westernTransitsForYear } from '../lib/westernTransits.js'
+import { westernTransitsForYear, type WesternTransit } from '../lib/westernTransits.js'
+import { spouseGodsFor } from '../lib/divination/bazi.js'
+import { solarYearPeriod } from '../lib/divination/calendar.js'
+import { marriageCandidateForClocks } from '../lib/divination/conventionTiming.js'
+import { baziRelationshipEvidence, baziRelationshipMonths } from '../lib/divination/relationshipEvidence.js'
 
 test('二段階Consensusは系統内の厳密な過半数だけを1票にまとめる', () => {
   type Theme = 'change' | 'stay'
@@ -435,10 +439,15 @@ test('プラシーダスの出生図と暦年をまたぐ正確な通過を計�
 test('夫妻宮の重なりと化禄の実際の宮で出生時刻方式別の候補を示す', () => {
   const result = calcShichuResult(1995, 2, 20, 3, 2, 'female', { from: 2026, to: 2035 }, '愛知県名古屋市')
   const timing = result.timing!
-  assert.deepEqual(timing.marriageCandidates.map(item => item.year), [2029])
+  assert.deepEqual(timing.marriageCandidates.map(item => item.year), [2027, 2029])
   assert.deepEqual(timing.relationshipMilestones.map(item => [item.year, item.marriageCandidate.kind, item.marriageCandidate.conventions]), [
-    [2029, 'formalization', ['jst']], [2032, 'reassessment', ['jst']], [2033, 'reassessment', ['apparent-solar']],
+    [2027, 'formalization', undefined], [2029, 'formalization', ['jst']], [2032, 'reassessment', ['jst']], [2033, 'reassessment', ['apparent-solar']],
   ])
+  const y2027 = timing.annual.find(item => item.year === 2027)!
+  assert.equal(y2027.formalization, false)
+  assert.equal(y2027.marriageCandidate.state, 'conditional')
+  assert.match(y2027.marriageCandidate.condition!, /2027年4月10日/)
+  assert.match(y2027.relationshipBasis.join('\n'), /西洋占星術.*土星.*IC/)
   const y2029 = timing.annual.find(item => item.year === 2029)!
   assert.deepEqual(y2029.marriageCandidate.conventions, ['jst'])
   assert.deepEqual(y2029.marriageCandidate.period, { start: '2029-02-12T15:00:00.000Z', endExclusive: '2030-02-02T15:00:00.000Z' })
@@ -455,6 +464,30 @@ test('夫妻宮の重なりと化禄の実際の宮で出生時刻方式別の�
   assert.match(y2033.relationshipBasis.join(' '), /年支丑が時支丑を反復/)
   const noPlace = calcShichuResult(1995, 2, 20, 3, 2, 'female', { from: 2026, to: 2035 }).timing!
   assert.ok(!noPlace.relationshipMilestones.some(item => item.marriageCandidate.kind === 'reassessment'))
+  assert.ok(!noPlace.marriageCandidates.some(item => item.marriageCandidate.monthlyMatches))
+})
+
+test('月運の婚期候補は該当する節月内の正確な対人・家庭軸の通過を必要とする', () => {
+  const natal = { year: '甲辰', month: '丙寅', day: '甲午', hour: null }
+  const spouseGods = spouseGodsFor('male')
+  const evidence = baziRelationshipEvidence(natal, spouseGods, '丙午', solarYearPeriod(2026))
+  const months = baziRelationshipMonths(natal, spouseGods, 2026)
+  const january = months.find(month => month.month === 1)!
+  const { start, endExclusive } = january.period
+  const contact = (target: string, times: string[]): WesternTransit => ({ kind: 'aspect', planet: '土星', target,
+    angle: 0, orb: 1.5, exact: times.map(at => ({ at, motion: 'direct' })), windows: [{ start, end: endExclusive }] })
+  const options = { monthly: { months: () => months, western: (year: number) => year === 2027 ? [contact('DSC', [start, start, endExclusive])] : [] } }
+  const candidate = marriageCandidateForClocks(false, evidence, options)
+  assert.equal(candidate.state, 'conditional')
+  assert.equal(candidate.kind, 'formalization')
+  assert.deepEqual(candidate.monthlyMatches?.map(match => match.contacts), [[{ at: start, planet: '土星', axis: 'DSC' }]])
+  assert.match(candidate.condition!, /2027年1月5日/)
+  assert.deepEqual(marriageCandidateForClocks(false, [], options), { state: 'none' })
+  assert.deepEqual(marriageCandidateForClocks(false, evidence, { ...options, withheld: true }), { state: 'withheld' })
+  assert.deepEqual(marriageCandidateForClocks(true, evidence, options), { state: 'candidate', kind: 'formalization' })
+  for (const transit of [contact('MC', [start]), contact('DSC', []), contact('DSC', [endExclusive])]) {
+    assert.deepEqual(marriageCandidateForClocks(false, evidence, { monthly: { months: () => months, western: () => [transit] } }), { state: 'none' })
+  }
 })
 
 test('算命学の位相法と天中殺の作用点を算出する', () => {

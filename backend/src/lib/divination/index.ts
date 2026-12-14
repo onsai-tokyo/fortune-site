@@ -4,9 +4,10 @@ import { westernTransitsForYear } from '../westernTransits.js'
 import { Router } from 'express'
 import { calcAstrology } from '../astrology.js'
 import { Solar } from 'lunar-javascript'
-import { confirmedSolarTermPillars, solarMonthPeriod, solarTermCursor, solarYearPeriod } from './calendar.js'
+import { confirmedSolarTermPillars, solarTermCursor, solarYearPeriod } from './calendar.js'
 import { BRANCHES, CONTROLS, GENERATES, HIDDEN_STEMS, STEMS, STEM_ELEMENTS, annualContextNotes, baziStrength, branchRelations, branchesCombine, calcTenGod, dayVoidBranches, spouseGodsFor } from './bazi.js'
-import { baziRelationshipEvidence, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, RELATIONSHIP_REVIEW_EVENT, RELATIONSHIP_REVIEW_THEME, type RelationshipEvidence } from './relationshipEvidence.js'
+import { baziRelationshipEvidence, baziRelationshipMonths, hasFormalizationEvidence, hasRelationshipProgressPattern, relationshipBasisLines, RELATIONSHIP_REVIEW_EVENT, RELATIONSHIP_REVIEW_THEME, type RelationshipEvidence } from './relationshipEvidence.js'
+import { monthlyMarriageBasis } from './monthlyMarriage.js'
 import { calcZiwei } from '../ziwei.js'
 import { ziweiBirthChartReader, type ZiweiYearComparison } from '../ziwei.js'
 import { birthClockAlternatives, compareBirthClocks, type BirthClockAlternatives } from '../birthClocks.js'
@@ -307,9 +308,12 @@ export function calcTimingCycles(year: number, month: number, day: number, hour:
       const relationshipSignals = [...new Set(evidence.map(hit => hit.label))]
       const formalization = !solarTermBoundaryUncertain && hasFormalizationEvidence(evidence)
       const placement = ziwei?.year(annualYear)
+      const months = baziRelationshipMonths(natal, spouseGods, annualYear)
       const marriageCandidate = marriageCandidateForClocks(formalization, evidence, {
         comparison: placement, withheld: solarTermBoundaryUncertain,
         western: western && (() => westernTransitsForYear(western, annualYear)),
+        monthly: western?.houses && clocks?.status === 'available' && annualYear - year >= 18
+          ? { months: () => months, western: y => westernTransitsForYear(western, y) } : undefined,
       })
       // Older timeline consumers still receive a rank. The quest selects by the chart pattern.
       const weights: Partial<Record<RelationshipEvidence['rule'], number>> = {
@@ -322,16 +326,13 @@ export function calcTimingCycles(year: number, month: number, day: number, hour:
         ...(dayVoidBranches(natal.day).includes(pillar.branch) ? ['天中殺の年（年全体の補足）'] : []),
         ...(relation ? [`位相法 ${relation}`] : []),
       ]
-      const monthly = item.getLiuYue().map((monthItem: any, index: number) => {
-        const monthPillar = pillarFromKanshi(monthItem.getGanZhi())
+      const monthly = months.map(({ month: calendarMonth, pillar: kanshi, evidence: monthEvidence }) => {
+        const monthPillar = pillarFromKanshi(kanshi)
         const monthTenGod = calcTenGod(dayStemIdx, monthPillar.stemIdx)
-        const calendarMonth = index === 11 ? 1 : index + 2
-        const monthEvidence = baziRelationshipEvidence(natal, spouseGods, monthPillar.kanshi,
-          solarMonthPeriod(calendarMonth === 1 ? annualYear + 1 : annualYear, calendarMonth))
         return {
           month: calendarMonth,
-          monthLabel: index === 11 ? '翌年1月ごろ' : `${calendarMonth}月ごろ`,
-          kanshi: monthItem.getGanZhi(), tenGod: monthTenGod,
+          monthLabel: calendarMonth === 1 ? '翌年1月ごろ' : `${calendarMonth}月ごろ`,
+          kanshi, tenGod: monthTenGod,
           relationshipSignals: [...new Set(monthEvidence.map(hit => hit.label))],
           relationshipEvents: relationshipEventLabels(monthEvidence),
           relationshipEvidence: monthEvidence,
@@ -347,6 +348,7 @@ export function calcTimingCycles(year: number, month: number, day: number, hour:
           ...clockComparisonBasis(clocks, pillar.kanshi),
           ...ziweiRelationshipBasis(clocks, placement),
           ...(marriageCandidate.westernBasis ?? []),
+          ...(marriageCandidate.monthlyMatches?.map(monthlyMarriageBasis) ?? []),
         ], yearContext, formalization, marriageCandidate, ...(placement ? { ziwei: placement } : {}),
         sanmeiSignals, themes: timingThemes(tenGod, relation), monthly,
       }

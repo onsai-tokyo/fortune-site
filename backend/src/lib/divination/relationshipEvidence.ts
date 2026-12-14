@@ -2,7 +2,7 @@ import { BRANCHES, PILLAR_LABEL, branchRelations, mainHiddenStem, stemsCombine, 
 
 export const RELATIONSHIP_REVIEW_EVENT = '気づいていなかったすれ違いや、前提の違いが見えやすい'
 export const RELATIONSHIP_REVIEW_THEME = '気づいていなかったすれ違いや、前提の違いを確かめること'
-import type { evidencePeriod } from './calendar.js'
+import { solarMonth, type evidencePeriod } from './calendar.js'
 import type { ReportCardEvidence } from '../reportCards.js'
 
 export type RelationshipPurpose = 'encounter' | 'progress' | 'review'
@@ -64,6 +64,14 @@ export function baziRelationshipEvidence(natal: NatalPillars, spouseGods: readon
     add('heavenly_joy', 'encounter', '支', `年支${pillar[1]}が天喜`, [`出生年支${natal.year[1]}`])
   }
   return evidence
+}
+
+export function baziRelationshipMonths(natal: NatalPillars, spouseGods: readonly string[], year: number) {
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = (index + 1) % 12 + 1
+    const { pillar, period } = solarMonth(year + Number(month === 1), month)
+    return { month, pillar, period, evidence: baziRelationshipEvidence(natal, spouseGods, pillar, period) }
+  })
 }
 
 /** Two readings of the same annual branch can describe progress, but count as one source. */

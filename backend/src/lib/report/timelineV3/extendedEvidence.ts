@@ -1,4 +1,6 @@
 import { clockComparisonBasis, marriageCandidateForClocks, ziweiRelationshipBasis } from '../../divination/conventionTiming.js'
+import { monthlyMarriageBasis } from '../../divination/monthlyMarriage.js'
+import { baziRelationshipMonths } from '../../divination/relationshipEvidence.js'
 import type { ReportCardEvidence } from '../../reportCards.js'
 import { prominentWesternTransits, westernTransitBasis } from '../../westernTransits.js'
 import { ziweiBirthChartReader } from '../../ziwei.js'
@@ -13,6 +15,10 @@ export function extendedYearEvidence(ctx: TimelineContext, signals: YearSignals,
   const western = () => timelineWesternTransits(ctx, signals.year)
   const marriage = marriageCandidateForClocks(signals.relationship.formalization, signals.relationship.evidence, {
     comparison: placement, western, withheld: !ctx.natal.natal.year || !ctx.natal.natal.month,
+    monthly: showWestern && signals.age >= 18 && comparison?.status === 'available' && ctx.gender ? {
+      months: () => baziRelationshipMonths(ctx.natal.natal, ctx.partnerGods, signals.year),
+      western: year => timelineWesternTransits(ctx, year),
+    } : undefined,
   })
   const evidence: ReportCardEvidence[] = [
     ...clockComparisonBasis(comparison, signals.pillar).map(detail => ({
@@ -28,5 +34,9 @@ export function extendedYearEvidence(ctx: TimelineContext, signals: YearSignals,
   for (const transit of new Set([...prominentWesternTransits(transits, signals.year), ...(focus?.transits ?? [])])) {
     evidence.push({ family: 'western-transit', system: '西洋占星術', detail: westernTransitBasis(transit), westernTransit: transit })
   }
-  return { evidence, marriage, focus, transits }
+  const marriageEvidence: ReportCardEvidence[] = marriage.monthlyMatches?.map(match => ({
+    family: 'marriage-monthly-overlap', system: '四柱推命・西洋占星術', detail: monthlyMarriageBasis(match), relationship: match.relationship,
+  })) ?? []
+  evidence.push(...marriageEvidence)
+  return { evidence, marriage, marriageEvidence, focus, transits }
 }
