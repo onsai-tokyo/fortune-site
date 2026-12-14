@@ -813,7 +813,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           // Guest reports already have a JSON endpoint. Avoid depending on
           // incremental streaming through the browser and reverse proxy.
           const controller = new AbortController()
-          const timeout = window.setTimeout(() => controller.abort(), 30_000)
+          // Full guest generation took 42 seconds in the production check.
+          const timeout = window.setTimeout(() => controller.abort(), 60_000)
           const requestReport = () => apiFetch<{
             cards: Parameters<typeof personalReadings>[1]
             timingCards: Parameters<typeof personalReadings>[0]
