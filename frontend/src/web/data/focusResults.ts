@@ -15,21 +15,46 @@ export function focusCoupleYears(years: CoupleYear[], focus: CoupleFocus, refere
     ...years.filter(row => row.year < from).sort((a,b) => b.year-a.year)]
 }
 
-type Annual = { year: number; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents: string[]; themes: string[] }
-export type MarriageTiming = { annual: Annual[]; marriageCandidates: Annual[] }
+type Annual = {
+  year: number; kanshi: string; tenGod: string; relationshipSignals: string[]; relationshipEvents: string[]; themes: string[]
+  relationshipBasis?: string[]
+  marriageCandidate?: {
+    kind?: 'formalization' | 'reassessment'
+    condition?: string
+    westernEpisode?: { start: string; end: string }
+  }
+}
+export type MarriageTiming = {
+  annual: Annual[]
+  marriageCandidates: Annual[]
+  relationshipMilestones?: Annual[]
+  solarTermBoundaryUncertain?: boolean
+}
+const milestoneDate = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' })
 export function marriageYears(timing: MarriageTiming, from: number): YearReading[] {
   const years = timing.annual.filter(year => year.year >= from && year.year < from + 10).sort((a,b) => a.year-b.year)
   if (years.length !== 10 || years.some((year,i) => year.year !== from+i)) throw new Error('TEN_YEARS_UNAVAILABLE')
-  const candidates = new Set(timing.marriageCandidates.map(year => year.year))
+  const candidates = new Set((timing.relationshipMilestones ?? timing.marriageCandidates).map(year => year.year))
+  const boundary = timing.solarTermBoundaryUncertain
+    ? '出生当日に節入りがあるため、出生時刻が確認できるまで関係の時期を保留しています。' : undefined
   return years.map(year => {
     const events = year.relationshipEvents.join('。')
+    const candidate = !boundary && candidates.has(year.year)
+    const milestone = candidate ? year.marriageCandidate : undefined
+    const review = milestone?.kind === 'reassessment'
+    const episode = milestone?.westernEpisode
+    const continuation = episode
+      ? `${milestoneDate.format(new Date(episode.start))}から${milestoneDate.format(new Date(episode.end))}まで続く一つの対人期です。` : ''
+    const reading = boundary || [milestone?.condition, review ? continuation : events].filter(Boolean).join(' ')
+    const basis = year.relationshipBasis?.length ? year.relationshipBasis.join('\n\n') : year.relationshipSignals.join('。')
     return {
-      year: year.year, label: year.year === from ? '今年' : '', title: `${year.kanshi}・${year.tenGod}の年`,
-      tags: candidates.has(year.year) ? ['婚期の候補'] : [],
-      summary: events || year.themes.join('。'),
+      year: year.year, label: year.year === from ? '今年' : '',
+      title: review ? '関係と暮らしの条件を決め直す年' : `${year.kanshi}・${year.tenGod}の年`,
+      tags: candidate ? [review ? '関係・暮らしの節目' : '婚期の候補'] : [],
+      summary: reading || year.themes.join('。'),
       sections: [
-        { heading: '関係のテーマ', body: events || 'この年は、関係の節目を示す目印が計算結果に出ていません。結婚できない年という意味ではありません。' },
-        { heading: '計算の根拠', body: year.relationshipSignals.join('。') || '配偶者星や日支との関係を示す目印は、この年の計算結果にはありません。' },
+        { heading: '関係のテーマ', body: reading || 'この年は、一年のテーマを手がかりに普段の関係を振り返る読みです。' },
+        ...(basis ? [{ heading: 'この読みの根拠', body: basis }] : []),
         { heading: '一年のテーマ', body: year.themes.join('。') },
       ],
     }
