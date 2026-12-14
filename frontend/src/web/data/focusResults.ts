@@ -38,14 +38,14 @@ export function marriageYears(timing: MarriageTiming, from: number): YearReading
   const boundary = timing.solarTermBoundaryUncertain
     ? '出生当日に節入りがあるため、出生時刻が確認できるまで関係の時期を保留しています。' : undefined
   return years.map(year => {
-    const events = year.relationshipEvents.join('。')
+    const events = year.relationshipEvents.map(event => /[。！？]$/u.test(event) ? event : event + '。').join('')
     const candidate = !boundary && candidates.has(year.year)
     const milestone = candidate ? year.marriageCandidate : undefined
     const review = milestone?.kind === 'reassessment'
     const episode = milestone?.westernEpisode
     const continuation = episode
       ? `${milestoneDate.format(new Date(episode.start))}から${milestoneDate.format(new Date(episode.end))}まで続く一つの対人期です。` : ''
-    const reading = boundary || [milestone?.condition, review ? continuation : events].filter(Boolean).join(' ')
+    const reading = boundary || (milestone?.condition || events) + (review ? continuation : '')
     const basis = year.relationshipBasis?.length ? year.relationshipBasis.join('\n\n') : year.relationshipSignals.join('。')
     return {
       year: year.year, label: year.year === from ? '今年' : '',
