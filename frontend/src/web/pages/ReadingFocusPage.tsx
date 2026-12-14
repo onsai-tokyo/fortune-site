@@ -21,7 +21,10 @@ export function ReadingFocusPage({ focus }: { focus: ReadingFocus }) {
     const response = await fetch(`${API_BASE}/api/calc/shichu`, {
       method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({ birthDate: profile.birthDate, birthTime: profile.birthTime, gender: profile.gender, readingFocus: 'konki' }),
+      body: JSON.stringify({
+        birthDate: profile.birthDate, birthTime: profile.birthTime, birthplace: profile.birthPlace,
+        gender: profile.gender, readingFocus: 'konki',
+      }),
     })
     if (!response.ok) {
       const error = await response.json().catch(() => ({})) as { error?: string }
