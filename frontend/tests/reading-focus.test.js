@@ -64,7 +64,7 @@ test('marriage display quotes only returned engine events and candidates and req
   assert.equal(result.length,10)
   assert.deepEqual(result.filter(y=>y.tags.length).map(y=>y.year),[2029])
   result.forEach((year,i)=>{
-    assert.equal(year.summary,annual[i].relationshipEvents[0])
+    assert.equal(year.summary,annual[i].relationshipEvents[0]+'。')
     assert.equal(year.sections[1].body,annual[i].relationshipSignals[0])
   })
   assert.equal(JSON.stringify(input),before)
@@ -87,7 +87,7 @@ test('GA4 receives focus attribution but no birth data, relationship year or res
   t.after(()=>{globalThis.fetch=oldFetch;if(oldSecret===undefined)delete process.env.GA4_API_SECRET;else process.env.GA4_API_SECRET=oldSecret})
   process.env.GA4_API_SECRET='test-secret'
   globalThis.fetch=async (_url,init)=>{requests.push(JSON.parse(init.body));return {ok:true}}
-  const privateValues={birthDate:'1995-02-20',gender:'female',birthTime:'05:40',meetingYear:2021,breakupYear:2024,partnerId:'private-result-id',resultUrl:'/r/private-token'}
+  const privateValues={birthDate:'1995-02-20',gender:'female',birthTime:'05:40',meetingYear:2021,breakupYear:2024,marriageAgreement:'2026-10-12',plannedYear:2027,partnerId:'private-result-id',resultUrl:'/r/private-token'}
   for(const page of Object.values(readingFocusPages)){
     let status
     const response={setHeader(){},status(n){status=n;return this},end(){}}

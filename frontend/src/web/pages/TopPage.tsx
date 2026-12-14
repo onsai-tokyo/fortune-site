@@ -14,19 +14,26 @@ import { remoteMode } from '../data/paymentConfig'
 import type { BirthProfile, Gender } from '../data/types'
 import { useApp } from '../state/AppState'
 import { readingFocusLandingHtml, readingFocusPages } from '../data/readingFocus.js'
+import type { MarriageSituation } from '../data/focusResults'
 
 const steps = [
   { title: 'あなたを読む', body: '生年月日を入れると、性格の章と、過去からこれからまでの年ごとの流れが読めます。' },
   { title: 'ふたりの年表をひらく', body: '大切な人の生年月日と出会った年から、ふたりの関係を一年ずつたどれます。相手は何度でも入れ替えられます。' },
 ]
 
-export function TopPage({ focus, onRead }: { focus?: 'konki'; onRead?: (profile: BirthProfile, progress: (percent: number) => void) => Promise<void> } = {}) {
+export function TopPage({ focus, onRead }: {
+  focus?: 'konki'
+  onRead?: (profile: BirthProfile, progress: (percent: number) => void, situation?: MarriageSituation) => Promise<void>
+} = {}) {
   const { saveProfile } = useApp()
   const navigate = useNavigate()
   const [birthDate, setBirthDate] = useState('')
   const [gender, setGender] = useState<Gender | null>(null)
   const [birthTime, setBirthTime] = useState('')
   const [birthPlace, setBirthPlace] = useState('')
+  const [marriageStatus, setMarriageStatus] = useState<MarriageSituation['status'] | ''>('')
+  const [marriageDate, setMarriageDate] = useState('')
+  const [marriageYear, setMarriageYear] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const errorRef = useRef<HTMLParagraphElement>(null)
@@ -35,6 +42,8 @@ export function TopPage({ focus, onRead }: { focus?: 'konki'; onRead?: (profile:
   }, [saveError, saving])
   const [progress, setProgress] = useState(0)
   const valid = validBirthDate(birthDate) && gender !== null
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' })
+  const thisYear = Number(today.slice(0, 4))
 
   async function start(e: FormEvent) {
     e.preventDefault()
@@ -44,7 +53,13 @@ export function TopPage({ focus, onRead }: { focus?: 'konki'; onRead?: (profile:
     setSaveError('')
     try {
       const input = { nickname: '', birthDate, birthTime: birthTime || null, birthPlace, gender }
-      if (focus && onRead) await onRead(input, setProgress)
+      if (focus && onRead) {
+        const situation: MarriageSituation | undefined = marriageStatus === 'agreed' ? { status: marriageStatus, date: marriageDate }
+          : marriageStatus === 'scheduled' ? { status: marriageStatus, year: Number(marriageYear) }
+          : marriageStatus === 'married' ? { status: marriageStatus, year: marriageYear ? Number(marriageYear) : undefined }
+          : undefined
+        await onRead(input, setProgress, situation)
+      }
       else {
         await saveProfile(input, setProgress)
         navigate(remoteMode ? '/you' : '/creating')
@@ -97,7 +112,32 @@ export function TopPage({ focus, onRead }: { focus?: 'konki'; onRead?: (profile:
             <p className="m-0 text-xs leading-[1.8] text-fl-muted">
               <Link to="/terms" className="underline">利用規約</Link>と<Link to="/privacy" className="underline">プライバシーポリシー</Link>に同意のうえお進みください。15歳以上の方がご利用いただけます。18歳未満の方は、保護者などの法定代理人の同意を得たうえでご利用ください。
             </p>
-            {focus && <p className="m-0 text-xs leading-[1.8] text-fl-muted">入力を計算APIへ送信し、この画面の表示中だけ使います。この画面では保存せず、生年月日・性別・出生時刻・出生地をURLやアクセス解析へ送ることはありません。</p>}
+            {focus && <>
+                <div className="flex flex-col gap-2.5 rounded-xl bg-fl-surface px-4 py-3">
+                  <label htmlFor="top-marriage-status" className="text-[13px] font-medium">結婚についての状況（任意）</label>
+                  <select id="top-marriage-status" value={marriageStatus}
+                    onChange={e => { setMarriageStatus(e.target.value as MarriageSituation['status'] | ''); setMarriageDate(''); setMarriageYear('') }}
+                    className="min-h-[48px] rounded-xl border border-fl-line bg-white px-3 text-sm">
+                    <option value="">出生情報だけで見る</option>
+                    <option value="agreed">二人で結婚を決めた（日取りは未定）</option>
+                    <option value="scheduled">入籍する年が決まっている</option>
+                    <option value="married">すでに入籍した</option>
+                  </select>
+                  {marriageStatus === 'agreed' && <>
+                    <label htmlFor="top-marriage-date" className="text-[13px]">二人で結婚することに合意した日</label>
+                    <input id="top-marriage-date" type="date" value={marriageDate} min={birthDate || undefined} max={today} required
+                      onChange={e => setMarriageDate(e.target.value)} className="min-h-[48px] rounded-xl border border-fl-line bg-white px-3 text-sm" />
+                  </>}
+                  {(marriageStatus === 'scheduled' || marriageStatus === 'married') && <>
+                    <label htmlFor="top-marriage-year" className="text-[13px]">{marriageStatus === 'scheduled' ? '入籍予定の年（西暦）' : '入籍した年（西暦・任意）'}</label>
+                    <input id="top-marriage-year" type="number" inputMode="numeric" value={marriageYear}
+                      min={marriageStatus === 'scheduled' ? thisYear : Number(birthDate.slice(0, 4)) || 1900}
+                      max={marriageStatus === 'scheduled' ? 9999 : thisYear} required={marriageStatus === 'scheduled'}
+                      onChange={e => setMarriageYear(e.target.value)} className="min-h-[48px] rounded-xl border border-fl-line bg-white px-3 text-sm" />
+                  </>}
+                </div>
+              <p className="m-0 text-xs leading-[1.8] text-fl-muted">入力はこの画面の計算と結果の表示に使います。保存やアクセス解析には使いません。</p>
+            </>}
             {saveError && <p ref={errorRef} tabIndex={-1} role="alert" className="m-0 text-sm leading-[1.8] text-fl-body">{saveError} 入力内容は残っています。</p>}
             <Button type="submit" size="lg" disabled={!valid || saving}>{saving ? '読みものをつくっています…' : focus ? readingFocusPages.konki.button : '同意して、無料で読む'}</Button>
             <span className="text-center text-xs leading-[1.7] text-fl-muted">鑑定は会員登録・ログイン不要です。</span>
