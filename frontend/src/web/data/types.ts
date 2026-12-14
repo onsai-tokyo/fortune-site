@@ -26,6 +26,15 @@ export interface YearReading {
   sections: ReadingSection[]
 }
 
+export interface DecadeReading {
+  pillar: string
+  startDate: string
+  endDate: string
+  title: string
+  body: string
+  basis: string[]
+}
+
 /** 性格の章（API: /api/preview/generate で生成し /api/reading/conversations に保存） */
 export interface Chapter {
   sourceId?: string

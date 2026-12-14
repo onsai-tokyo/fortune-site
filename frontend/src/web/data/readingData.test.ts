@@ -16,6 +16,18 @@ test('empty responses do not fall back and demo prose is rejected', () => {
   assert.throws(() => readingSections({ pages: [{ text: '［サンプル］表示しない' }] }))
   assert.deepEqual(readingSections({ access: { locked: true }, pages: [{ text: 'secret' }] }), [])
 })
+test('year remarks and decade readings are presented separately with the original dates', () => {
+  const ageLine = '年齢の面では、関係の形を考える人が増えやすい年代にあたります。'
+  const basis = '大運と日柱が、ともに壬午。'
+  const input = { pillar: '壬午', startDate: '2029-11-26', endDate: '2039-11-26',
+    title: '引き受ける役割を決める', body: '活動の範囲を決める時期です。', basis: [basis] }
+  const reading = personalReadings([{ id: 'turning-year-2027', summary: '試作する時期です。' + ageLine,
+    sections: [{ heading: 'この年の鑑定', body: '試作する時期です。' + ageLine }] }], [], 'self', 'image', [null, input, { ...input, startDate: '2029-02-31' }])
+  assert.equal(reading.years[0].summary, '試作する時期です。')
+  assert.equal(reading.years[0].sections[0].body, reading.years[0].summary)
+  assert.deepEqual(reading.decades, [input])
+  assert.deepEqual(personalReadings([], [], 'self', 'image').decades, [])
+})
 test('couple sources and saves follow actual timeline years and partner, not fixed demo years', () => {
   const couples = { [partner.id]: coupleReadings({ entries: [{ year: 2037, label: '実年', contentStatus: 'ready', card: { id: 'couple-actual-2037', title: '本物のふたり', sections: [{ body: '実際の本文' }] } }] }) }
   const sources = sourceCatalog([partner], [], [], couples).flatMap(g => g.items)

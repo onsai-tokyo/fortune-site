@@ -22,6 +22,8 @@ function formatBirth(date: string) {
   return `${y}年${m}月${d}日生まれ`
 }
 
+const periodDate = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo' })
+
 export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: PersonalFocusReading; onSelectYear?: (year: number) => void; onReadAgain?: () => void } = {}) {
   const app = useApp()
   const { profile, partners, years, chapters, personaTitle, readingsStatus, reloadReadings } = reading ? { ...app, ...reading, partners: [], readingsStatus: 'ready' as const } : app
@@ -122,6 +124,23 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
             <Link to={yearHref(current.year)} onClick={e => openYear(e,current.year)} className="flex min-h-[46px] flex-1 items-center justify-center rounded-[14px] border border-fl-line text-sm font-medium">続きを読む</Link>
           </div>
         </Card>
+      </section>}
+
+      {!focused && app.decades.length > 0 && <section className="px-5 pb-2 pt-6" aria-labelledby="decade-flow-heading">
+        <h2 id="decade-flow-heading" className="mb-3 text-lg font-medium">年表の先の流れ（大運）</h2>
+        <div className="divide-y divide-fl-line rounded-2xl border border-fl-line bg-white px-4">
+          {app.decades.map(decade => (
+            <details key={decade.startDate} className="py-4">
+              <summary className="cursor-pointer text-sm font-medium leading-relaxed">
+                <span className="mr-2 text-xs text-fl-muted">{decade.startDate.slice(0, 4)}〜{decade.endDate.slice(0, 4)}年</span>
+                <span className="mr-2 text-fl-moss">{decade.pillar}</span>{decade.title}
+              </summary>
+              <p className="mb-1 mt-2 text-xs text-fl-muted">{periodDate.format(new Date(decade.startDate))}から{periodDate.format(new Date(decade.endDate))}の切り替えまで</p>
+              <p className="m-0 text-sm leading-relaxed text-fl-body">{decade.body}</p>
+              {decade.basis.length > 0 && <p className="mb-0 mt-2 text-xs leading-relaxed text-fl-muted">{decade.basis.join(' ')}</p>}
+            </details>
+          ))}
+        </div>
       </section>}
 
       {!focused && <section className="px-5 pt-6">
