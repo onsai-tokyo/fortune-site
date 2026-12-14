@@ -250,8 +250,8 @@ export async function generatePreview(req: AuthRequest, res: Response, guest = f
       const firstAdultYear = year + 18
       const horizon = referenceYear + (selfReportOptions.annualEngine === 'timeline3' ? 10 : 5)
       const lastYear = firstAdultYear > horizon ? firstAdultYear + 4 : horizon
-      const timingCards = selfTimingHistoryFromBirthSnapshot(req.body, referenceYear, lastYear).cards
-      visible = { cards: reportWithChart.cards, timingCards }
+      const history = selfTimingHistoryFromBirthSnapshot(req.body, referenceYear, lastYear)
+      visible = { cards: reportWithChart.cards, timingCards: history.cards, ...('decades' in history ? { decades: history.decades } : {}) }
     } else if (req.userId) {
       visible = (await projectSelfGeneration(req.userId, requestId, { result: response })).result
     }

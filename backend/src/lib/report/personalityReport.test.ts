@@ -13,6 +13,7 @@ import { reportContractViolations } from './contract.js'
 import { BIRTH_FIXTURES, buildFixtureReportInput } from './fixtures.js'
 import { extractReportMetadata } from './metadata.js'
 import { composePersonality } from './personality/composer.js'
+import { polishSourceParagraph } from './personality/polishedProse.js'
 import { resolveSpouseTimeZone } from './personality/birthContext.js'
 import {
   buildPersonalityStructuredReport, personalityCardShapeIsValid, PERSONALITY_CHAPTER_ITEMS,
@@ -46,7 +47,8 @@ test('採用した真太陽時と比較用の標準時が配偶者・仕事・�
   const result = buildPersonalityStructuredReport(input)
   const print = (id: string) => JSON.stringify(result.cards.find(card => card.id === 'personality-' + id))
   assert.match(print('15'), /真太陽時の時柱辛丑・夫妻宮亥、主星は太陽.*標準時の時柱壬寅・夫妻宮戌、主星は武曲/)
-  assert.match(print('11'), /時柱辛丑、時干は正印/)
+  assert.match(print('11'), /真太陽時は官禄宮.*巨門.*標準時は官禄宮.*貪狼/)
+  assert.match(print('11'), /約4分16秒遅ければ.*寅の刻/)
   assert.match(print('10'), /子女宮戌に武曲.*子女宮酉に天同/)
 })
 
@@ -63,9 +65,13 @@ test('出生図の根拠が恋の入口・仕事・友人の見出しに届く',
   assert.match(card('04').title, /期待.*自分で決める/)
   assert.match(card('07').title, /価値観.*意見/)
   assert.match(card('08').title, /会話のテンポ/)
-  assert.match(card('09').title, /約束したことを実行/)
+  assert.match(card('09').title, /約束を守れるか/)
   assert.equal(card('09').evidence.filter(e => e.detail.includes('月と海王星')).length, 1)
   assert.match(card('11').title, /要望.*仕様/)
+  assert.doesNotMatch(card('11').sections![0].body, /自然と関わる仕事|旅行や運輸|受付や広報/u)
+  assert.match(card('11').sections![0].body, /サービス設計|業務改善/u)
+  assert.doesNotMatch(card('02').sections![0].body, /霊感|予知夢/u)
+  assert.doesNotMatch(card('08').sections![0].body, /奔放/u)
   assert.match(card('08').evidence.map(e => e.detail).join(''), /双子座.*水星が水瓶座・第2室/)
   assert.match(card('10').sections![0].body, /父の期待.*母や家族の雰囲気/)
   assert.match(card('14').sections![0].body, /受託、講座、相談、制作.*在庫・固定費・共同資金/s)
@@ -207,7 +213,7 @@ test('personality is explicitly selected and asset/layout versions separate its 
   assert.notEqual(tag, selfReportPipelineTag(resolveSelfReportOptions({})))
 })
 
-test('the three reviewed selectors retain every paragraph, source and 15 category / feature-title cards', () => {
+test('the three reviewed selectors retain every source and 15 cards, with traceable wording edits', () => {
   for (const [dayPillar, mansion] of [['丙午', '亢宿'], ['壬午', '心宿'], ['丙申', '箕宿']]) {
     const input = selectorInput(dayPillar, mansion.replace(/宿$/, ''))
     const report = buildPersonalityStructuredReport(input)
@@ -226,19 +232,30 @@ test('the three reviewed selectors retain every paragraph, source and 15 categor
       assert.ok(personalityCardShapeIsValid(card))
       for (const [index, section] of (card.sections as PersonalitySection[]).entries()) {
         const original = composition.chapters.flatMap(chapter => chapter.sections)[chapterIndex]
-        assert.equal(section.body, original.paragraphs.map(p => p.text).join('\n\n'))
+        const displayed = original.paragraphs.map(polishSourceParagraph)
+        assert.equal(section.body, displayed.map(p => p.text).join('\n\n'))
         assert.equal(card.pages[index].text, section.body)
         assert.deepEqual(section.personality.paragraphs.map(p => p.refs), original.paragraphs.map(p => p.refs))
-        assert.deepEqual(section.personality.paragraphs.map(p => p.derivedFrom), original.paragraphs.map(p => p.derivedFrom))
+        for (const [i, paragraph] of section.personality.paragraphs.entries()) {
+          const source = original.paragraphs[i]
+          if (displayed[i] === source) assert.deepEqual(paragraph.derivedFrom, source.derivedFrom)
+          else {
+            assert.equal(paragraph.reviewStatus, 'composition_revised')
+            assert.ok(paragraph.derivedFrom?.includes(source.id))
+          }
+        }
         assert.ok(report.reportText.includes(section.body))
         assert.equal(card.tags[0], original.title)
         assert.notEqual(card.title, original.title)
-        const premise = original.paragraphs.find(p => p.kind === 'astrological_interpretation') ?? original.paragraphs[0]
+        const premise = displayed.find(p => p.kind === 'astrological_interpretation') ?? displayed[0]
         assert.equal(card.title, personalityFeatureTitle(premise.text))
         assert.equal(section.personality.headline.paragraphId, premise.id)
         assert.deepEqual(section.personality.headline.refs, premise.refs)
         assert.ok(card.evidence.every(e => !/^(DP|SY|SB)\d/.test(e.detail)))
-        if (section.personality.status === 'ready') assert.equal(section.personality.reviewStatus, 'representative_reviewed')
+        if (section.personality.status === 'ready') {
+          assert.equal(section.personality.reviewStatus, displayed.some((paragraph, i) => paragraph !== original.paragraphs[i])
+            ? 'composition_revised' : 'representative_reviewed')
+        }
       }
     }
     assert.deepEqual(reportContractViolations(withTiming(report)), [])
@@ -465,7 +482,9 @@ test('公開Webのゲスト鑑定で本人の読みと将来10年の年表が同
       body: { birthDate: '1995-02-20', birthTime: '03:02', birthplace: '名古屋市', gender: 'female' },
     } as any, response as any, () => assert.fail('Unexpected next handler'))
     assert.equal(response.statusCode, 200)
-    const { cards, timingCards } = response.body as { cards: ReportCard[]; timingCards: ReportCard[] }
+    const { cards, timingCards, decades } = response.body as {
+      cards: ReportCard[]; timingCards: ReportCard[]; decades: Array<{ pillar: string; startDate: string; endDate: string; body: string }>
+    }
     assert.match(cards.find(c => c.id === 'personality-11')!.title, /要望.*仕様/u)
     assert.match(cards.find(c => c.id === 'personality-08')!.title, /会話のテンポ/u)
     assert.ok(cards.find(c => c.id === 'personality-15')!.evidence.some(e => e.detail.includes('辛丑') && e.detail.includes('壬寅')))
@@ -473,6 +492,10 @@ test('公開Webのゲスト鑑定で本人の読みと将来10年の年表が同
     assert.equal(timingCards.at(-1)?.id, `turning-year-${year + 10}`)
     assert.ok(timingCards.some(c => c.id === 'turning-year-1999' && c.title.includes('家族')))
     assert.equal(new Set(timingCards.map(c => c.id)).size, timingCards.length)
+    assert.ok(decades.every(d => Number(d.endDate.slice(0, 4)) > year + 10))
+    assert.deepEqual(decades.map(d => d.pillar), ['壬午', '癸未', '甲申', '乙酉', '丙戌', '丁亥', '戊子'])
+    assert.equal(decades[0].startDate, '2029-11-26')
+    assert.match(decades.find(d => d.pillar === '戊子')!.body, /判断.*負担/u)
   } finally {
     names.forEach((name, index) => {
       if (previous[index] === undefined) delete process.env[name]

@@ -3,13 +3,14 @@ import type { ReportCardEvidence } from '../../reportCards.js'
 import { clockLabel } from '../../divination/conventionTiming.js'
 import { tenGod } from '../../divination/bazi.js'
 import { longitudeDelta } from '../../westernSky.js'
+import { nearbySolarHourBoundary } from '../../birthClocks.js'
 import { personalReadingsFromChart } from './personalReadings.js'
 import {
   planetPosition as position, relationshipFromDay, romanticEntryFromAxis, romanticEntryFromPillars,
   workFromMidheaven, workFromMonth, type TopicReading,
 } from './topicReadings.js'
 
-export const PERSONALITY_CHART_CONTEXT_VERSION = 'personality-chart-context-v5'
+export const PERSONALITY_CHART_CONTEXT_VERSION = 'personality-chart-context-v6'
 
 type ChartParagraph = { id: string; text: string; evidence: ReportCardEvidence[]; refs: string[]; lead?: true; beforeSource?: true }
 
@@ -45,6 +46,23 @@ const spouseRoleExamples: Readonly<Record<string, string>> = {
 function spouseRoleExample(stars: readonly { name: string }[]) {
   const role = stars.find(star => Object.hasOwn(spouseRoleExamples, star.name))
   return role ? spouseRoleExamples[role.name] : ''
+}
+
+const careerRoles: Readonly<Record<string, string>> = {
+  紫微: '関係者の意見を聞き、進む順番や全体の方針を決める',
+  天機: '状況を調べ、やり方や手順を組み立て直す',
+  太陽: '人前で説明し、成果や仕事の意義を伝える',
+  武曲: '技術や数字を扱い、決めたことを着実に進める',
+  天同: '一緒に働く人が、無理なく続けられる環境をつくる',
+  廉貞: '担当や責任の境目を確認し、合意できる条件を探る',
+  天府: '人手や予算を把握し、長く使える仕組みを整える',
+  太陰: '細かな変化や困り事に気づき、仕事のしやすさを整える',
+  貪狼: '協力先と交渉し、企画や事業を外に広げる',
+  巨門: '資料を調べて論点を整理し、説明や設計に落とし込む',
+  天相: '立場の違う人をつなぎ、納得できる進め方を決める',
+  天梁: '経験を伝え、迷ったときの判断の手がかりをつくる',
+  七殺: '変化の中で急ぐ課題を絞り、判断を引き受ける',
+  破軍: '現場で試しながら、うまくいかない仕組みを組み直す',
 }
 
 function westernPatterns(input: ReportInput) {
@@ -96,13 +114,13 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
     '出会いの場は、仕事を介した紹介、学習の場、共同プロジェクトなど、何を作るかやどう進めるかを実際に話せるところが候補です。',
     axisEntry.detail, western))
   if (venusSaturn) love.push(paragraph('love-follow-through',
-    '続く関係では、話が合うことに加えて、約束したことを実行できるか、生活の予定をすり合わせられるかが信頼につながります。',
+    '話が合う人と親しくなってからは、約束を守れるか、暮らしの予定を一緒に調整できるかを大切にします。',
     `${venusSaturn}。`, western, true))
   if (moonNeptune) {
     const sharedCosts = saturn?.house === 2 ? saturn : undefined
     love.push(paragraph('love-check-expectations',
       sharedCosts
-        ? '相手の希望を分かったつもりで先に引き受けたくなったときは、実際の希望・負担・期限を一つずつ確かめると、続けられる形を話し合いやすくなります。暮らしの分担や仕事の対価にも使える確かめ方です。'
+        ? '相手の希望を先回りして引き受けたくなったら、何を望んでいるか、どこまで引き受けるか、いつまでかを話してみてください。暮らしの分担や仕事の依頼でも、続けられる条件を決めやすくなります。'
         : '相手の可能性を先に思い描いたときは、使える時間やお金の分担を言葉にすると、期待と引き受けられることを合わせやすくなります。',
       `${moonNeptune}。` + (sharedCosts ? `${position(sharedCosts)}。` : ''), western))
   }
@@ -114,12 +132,33 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
   if (monthWork) work.push(topicParagraph(monthWork, true))
   if (specificWork && mercury?.house === 2 && moon?.house === 10) {
     work.push(paragraph('work-domains',
-      '企画、編集や教育、サービス設計、業務改善など、他の人が判断に使える文章・手順・仕組みにする仕事が候補です。',
+      '企画・編集・教育、サービス設計、業務改善など、人の要望をもとに、判断に使える文章や手順をつくる仕事が候補です。',
       `${position(mercury)}。${position(moon)}。`, western))
   } else if (westernWork) {
     work.push({ ...topicParagraph(westernWork, !monthWork), beforeSource: true })
   }
-  if (month && specificWork) {
+  const ziwei = input.birthTime && input.ziwei?.available ? input.ziwei : undefined
+  const standard = ziwei?.palaces, solar = ziwei?.apparentSolar?.palaces
+  const adoptSolar = clocks?.primaryConvention === 'apparent-solar' && Boolean(solar)
+  const mainPalaces = adoptSolar ? solar : standard
+  const compareStandard = adoptSolar && clocks?.standardHourPillar !== primaryHour
+  type Palace = NonNullable<typeof standard>[number]
+  const relevantStars = (palace: Palace | undefined) => palace?.majorStars.filter(star =>
+    star.name && star.detail !== 'この宮位のテーマを具体化する主星') ?? []
+  const findPalace = (palaces: typeof standard, name: string) => palaces?.find(palace =>
+    palace.name.replace(/宮$/, '').replaceAll('祿', '禄').replaceAll('德','徳').replace('僕役','交友') === name)
+  const names = (items: ReturnType<typeof relevantStars>) => items.map(star => star.name).join('・')
+  const career = findPalace(mainPalaces, '官禄')
+  const standardCareer = compareStandard ? findPalace(standard, '官禄') : undefined
+  const careerName = relevantStars(career).find(star => Object.hasOwn(careerRoles, star.name))?.name
+  const standardCareerName = relevantStars(standardCareer).find(star => Object.hasOwn(careerRoles, star.name))?.name
+  if (work.length && career && standardCareer && careerName && standardCareerName && careerName !== standardCareerName) {
+    const careerStars = (palace: Palace) => [...palace.majorStars.map(star => star.name), ...palace.minorStars].join('・')
+    work.push(paragraph('work-time-palaces',
+      `出生地に合わせて時刻を補正して読むと、${careerRoles[careerName]}役割で持ち味を生かしやすいでしょう。日本標準時で見る場合は、${careerRoles[standardCareerName]}役割が候補です。`,
+      `真太陽時は官禄宮${career.earthlyBranch}に${careerStars(career)}。日本標準時は官禄宮${standardCareer.earthlyBranch}に${careerStars(standardCareer)}。`, '紫微斗数'))
+  }
+  if (month && specificWork && !work.some(reading => reading.id === 'work-time-palaces')) {
     if (primaryHour?.[1] === month.kanshi[1]) work.push(paragraph('work-repeated-branch',
       '月柱と時柱に同じ支があるため、目の前の依頼を処理した経験を、次も使える手順へ育てる読みが加わります。',
       `月支${month.kanshi[1]}と時支${primaryHour[1]}が同じ。`))
@@ -133,10 +172,24 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
           + (comparison ? `標準時の時柱${clocks.standardHourPillar}は月支${month.kanshi[1]}を反復。` : '')))
     }
   }
+  const boundary = nearbySolarHourBoundary(clocks)
+  if (work.length && boundary) {
+    const seconds = Math.abs(boundary.secondsFromBirth)
+    const minutes = Math.floor(seconds / 60)
+    const delta = `${minutes ? `${minutes}分` : ''}${seconds % 60 ? `${seconds % 60}秒` : ''}`
+    const localDate = boundary.standard.date !== clocks?.standard.date ? `${boundary.standard.month}月${boundary.standard.day}日` : ''
+    const time = `${localDate}${boundary.standard.hour}時${boundary.standard.minute ? `${boundary.standard.minute}分` : ''}`
+    const shift = boundary.secondsFromBirth < 0 ? '早ければ' : '遅ければ'
+    const branch = boundary.secondsFromBirth < 0 ? boundary.beforeBranch : boundary.afterBranch
+    work.push(paragraph('work-solar-hour-boundary',
+      `この出生地では、日本標準時の${time}ごろが${boundary.beforeBranch}の刻と${boundary.afterBranch}の刻の境目です。`
+        + (delta ? `記録の時刻が約${delta}${shift}、補正後の時刻は${branch}の刻に入ります。` : '入力した時刻がこの境目にあたります。'),
+      `${clocks?.coordinateSource}の代表座標で換算した${boundary.beforeBranch}時から${boundary.afterBranch}時への境目は、日本標準時${boundary.standard.date} ${boundary.standard.time}頃。`))
+  }
 
   const wealth = month?.hiddenStems.find(stem => ['正財', '偏財'].includes(stem.tenGod))
   if (month && expression && wealth && mercury?.house === 2) enterprise.push(paragraph('enterprise-format',
-    '専門性を一つの依頼や提供物にまとめ、小さく対価を得る仕事に力を使いやすい読みです。受託、講座、相談、制作など、誰のどの課題に応え、どこまで引き受けるかを区切れる形が候補です。',
+    '得意なことを一つのサービスにまとめ、少ない件数から有料で提供するやり方が合いやすい読みです。受託、講座、相談、制作など、誰のどの課題に応え、どこまで引き受けるかを決められる形が候補です。',
     `月柱${month.kanshi}の蔵干${expression.stem}が${expression.tenGod}、${wealth.stem}が${wealth.tenGod}。${position(mercury)}。`, '四柱推命・西洋占星術', true))
   const jupiterSaturn = aspect('木星','土星',[90,180]), mars = planet('火星')
   if (jupiterSaturn && mars?.house === 8 && mars.retrograde) enterprise.push(paragraph('enterprise-costs',
@@ -164,22 +217,11 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
       + (mercury?.sign === '水瓶座' ? '情報交換や共同制作で、お互いの考え方を知ることが親しくなる入口になります。' : ''),
     [position(pluto), sunPluto, ...(mercury?.sign === '水瓶座' ? [position(mercury)] : [])].join('。') + '。', western, true))
 
-  const ziwei = input.birthTime && input.ziwei?.available ? input.ziwei : undefined
-  const standard = ziwei?.palaces, solar = ziwei?.apparentSolar?.palaces
-  const adoptSolar = clocks?.primaryConvention === 'apparent-solar' && Boolean(solar)
-  const mainPalaces = adoptSolar ? solar : standard
-  const compareStandard = adoptSolar && clocks?.standardHourPillar !== primaryHour
-  type Palace = NonNullable<typeof standard>[number]
-  const relevantStars = (palace: Palace | undefined) => palace?.majorStars.filter(star =>
-    star.name && star.detail !== 'この宮位のテーマを具体化する主星') ?? []
-  const findPalace = (palaces: typeof standard, name: string) => palaces?.find(palace =>
-    palace.name.replace(/宮$/, '').replaceAll('祿', '禄').replaceAll('德','徳').replace('僕役','交友') === name)
   const partnerPalace = findPalace(mainPalaces, '夫妻')
   const stars = relevantStars(partnerPalace)
   const alternative = compareStandard ? findPalace(standard, '夫妻') : undefined
   const otherStars = relevantStars(alternative)
   const describe = (items: typeof stars) => items.map(star => star.detail.replace('破壊と再構築', 'いったん解いて組み直す力').replace('突破', '難しい局面を切り開く力')).join('、')
-  const names = (items: typeof stars) => items.map(star => star.name).join('・')
   if (primaryHour && partnerPalace && stars.length) {
     const same = alternative?.earthlyBranch === partnerPalace.earthlyBranch && names(stars) === names(otherStars)
     const label = clockLabel(adoptSolar ? 'apparent-solar' : 'jst')
@@ -217,7 +259,7 @@ export function chartContext(input: ReportInput): Partial<Record<string, ChartPa
     const alternativeHome = findPalace(standard, '田宅')
     const changed = name === '福徳' && alternativeHome?.majorStars.some(star => star.name === '太陰' && star.mutagen.includes('忌'))
     family.unshift(paragraph('family-home-clock',
-      (name === '福徳' ? '暮らしでは、家の形に加えて、自分が落ち着いて判断できる時間と距離を持てることを重く見ます。'
+      (name === '福徳' ? '家では、自分のペースで考えられる時間と、家族と無理なく付き合える距離を大切にします。'
         : '自分で住まい方を選び、落ち着ける場所を整えることが家族との距離を考える手がかりです。')
         + (changed ? '標準時案では、住まいの場所や環境を整える読みが強まります。' : ''),
       `真太陽時の${name}宮${security.earthlyBranch}に太陰化忌。`

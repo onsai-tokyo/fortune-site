@@ -84,3 +84,30 @@ export function birthClockAlternatives(clocks: BirthClockComparison | null, dayP
 }
 
 export type BirthClockAlternatives = NonNullable<ReturnType<typeof birthClockAlternatives>>
+
+/** Find the nearest odd-hour boundary on the apparent solar clock when it is close to the entry. */
+export function nearbySolarHourBoundary(clocks?: BirthClockAlternatives | null) {
+  if (clocks?.status !== 'available' || !clocks.apparent) return
+  const { apparent, longitude } = clocks
+  const solar = Date.parse(`${apparent.date}T${apparent.time}Z`)
+  const solarMidnight = Date.parse(`${apparent.date}T00:00:00Z`)
+  const before = solarMidnight + (chartHourIndex(apparent.hour) * 2 - 1) * HOUR
+  const after = before + 2 * HOUR
+  const target = solar - before < after - solar ? before : after
+  if (Math.abs(target - solar) > 10 * 60_000) return
+  const instant = Date.parse(clocks.instant)
+  let low = instant - HOUR
+  let high = instant + HOUR
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2)
+    const local = mid + JST + apparentSolarOffset(new Date(mid), longitude)
+    if (local < target) low = mid
+    else high = mid
+  }
+  return {
+    standard: readClock(high + JST, 'jst'),
+    secondsFromBirth: Math.round((high - instant) / 1000),
+    beforeBranch: BRANCHES[chartHourIndex(new Date(target - 1).getUTCHours()) % 12],
+    afterBranch: BRANCHES[chartHourIndex(new Date(target).getUTCHours()) % 12],
+  }
+}

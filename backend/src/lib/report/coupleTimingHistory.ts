@@ -1,4 +1,5 @@
 import { timelineV3Cards } from './timelineV3/index.js'
+import { decadeOutlook } from './timelineV3/decadeOutlook.js'
 import { birthInput } from '../timelineContext.js'
 import { annual3600Cards } from './annual3600/cards.js'
 import { calcTimingCycles } from '../divination/index.js'
@@ -27,7 +28,11 @@ export function selfTimingHistoryFromBirthSnapshot(snapshot: unknown, referenceY
   if(process.env.ANNUAL_READING_ENGINE?.trim()==='timeline3') {
     const input={...snapshot as object,...birthInput(snapshot)}
     const firstYear = Number(input.birthDate?.slice(0, 4))
-    return { cards: timelineV3Cards(input, firstYear, lastYear, referenceYear, 'simple', true), referenceYear }
+    return {
+      cards: timelineV3Cards(input, firstYear, lastYear, referenceYear, 'simple', true),
+      decades: decadeOutlook(input, referenceYear + 10),
+      referenceYear,
+    }
   }
   const value = birth(snapshot)
   // Rendering only reads birthDate, birthTime and timing; no missing astrology,

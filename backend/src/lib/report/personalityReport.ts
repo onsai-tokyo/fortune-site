@@ -6,6 +6,7 @@ import { calculateSpouse, SPOUSE_METHOD_VERSION, type SpousePendingReason } from
 import { resolveSpouseTimeZone, SPOUSE_BIRTH_CONTEXT_VERSION } from './personality/birthContext.js'
 import { finalizeReportProvenance, withCardProvenance } from './provenance.js'
 import { chartContext, PERSONALITY_CHART_CONTEXT_VERSION } from './personality/chartContext.js'
+import { polishSourceParagraph } from './personality/polishedProse.js'
 
 export { PERSONALITY_VERSION, PERSONALITY_CHART_CONTEXT_VERSION }
 export const PERSONALITY_LAYOUT_VERSION = 'personality-item-cards-v2'
@@ -119,15 +120,20 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
     return chapter.sections.map(section => {
       const additions = section.status === 'ready' ? context[section.id] ?? [] : []
       const lead = additions.find(paragraph => paragraph.lead)
-      const headlineParagraph = lead ?? section.paragraphs.find(p => p.kind === 'astrological_interpretation') ?? section.paragraphs[0]
+      // Chart-derived work examples already state a role and its conditions.
+      // A second occupational list would imply the same level of specificity.
+      const sources = lead && section.id === '11_働き方' ? [] : section.paragraphs.map(polishSourceParagraph)
+      const reviewStatus = sources.length !== section.paragraphs.length || sources.some((p, i) => p !== section.paragraphs[i])
+        ? 'composition_revised' : section.reviewStatus
+      const headlineParagraph = lead ?? sources.find(p => p.kind === 'astrological_interpretation') ?? sources[0]
       const title = personalityFeatureTitle(headlineParagraph.text)
       const opening = [...(lead ? [lead] : []), ...additions.filter(paragraph => paragraph !== lead && paragraph.beforeSource)]
       const supplements = additions.filter(paragraph => paragraph !== lead && !paragraph.beforeSource)
       const chartTrace = ({ id, refs }: (typeof additions)[number]) => ({
         id, refs, kind: 'birth_chart_context' as const, reviewStatus: PERSONALITY_CHART_CONTEXT_VERSION,
       })
-      const paragraphs = [...opening, ...section.paragraphs, ...supplements]
-      const approvedRefs = section.paragraphs.flatMap(paragraph => paragraph.refs)
+      const paragraphs = [...opening, ...sources, ...supplements]
+      const approvedRefs = sources.flatMap(paragraph => paragraph.refs)
       const detail: PersonalitySection = {
         heading: section.title,
         body: paragraphs.map(paragraph => paragraph.text).join('\n\n'),
@@ -142,10 +148,10 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
           itemId: section.id,
           version: PERSONALITY_VERSION,
           status: section.status,
-          reviewStatus: section.reviewStatus,
+          reviewStatus,
           headline: { paragraphId: headlineParagraph.id, refs: [...headlineParagraph.refs],
             method: lead ? 'confirmed-chart-sentence-v1' : 'first-interpretation-sentence-v1' },
-          paragraphs: [...opening.map(chartTrace), ...section.paragraphs.map(paragraph => ({
+          paragraphs: [...opening.map(chartTrace), ...sources.map(paragraph => ({
             id: paragraph.id, refs: [...paragraph.refs], kind: paragraph.kind, reviewStatus: paragraph.reviewStatus,
             ...(paragraph.reviewId ? { reviewId: paragraph.reviewId } : {}),
             ...(paragraph.derivedFrom ? { derivedFrom: [...paragraph.derivedFrom], derivationNote: paragraph.derivationNote } : {}),
@@ -161,7 +167,7 @@ export function buildPersonalityStructuredReport(input: ReportInput): Personalit
           `personality-spouse-method:${PERSONALITY_SPOUSE_VERSION}`,
           `personality-chapter:${chapter.id}`,
           `personality-item:${section.id}`,
-          `personality-review:${section.id}:${section.reviewStatus}`,
+          `personality-review:${section.id}:${reviewStatus}`,
           ...(additions.length ? [PERSONALITY_CHART_CONTEXT_VERSION] : []),
           ...detail.sourceClaimIds!.map(ref => `personality-source:${ref}`)],
       }, 'deterministic', 'finding', 0)
@@ -231,7 +237,7 @@ export function personalityCardShapeIsValid(card: ReportCard): boolean {
           && (trace.status === 'pending'
             ? trace.paragraphs.length === 1 && p.kind === 'pending_input' && p.refs.length === 0
             : p.refs.length > 0 && (['astrological_interpretation', 'editorial_advice', 'interpretation_limit'].includes(p.kind)
-              || (p.kind === 'birth_chart_context' && ['personality-chart-context-v1', 'personality-chart-context-v2', 'personality-chart-context-v3', 'personality-chart-context-v4', PERSONALITY_CHART_CONTEXT_VERSION].includes(p.reviewStatus)
+              || (p.kind === 'birth_chart_context' && ['personality-chart-context-v1', 'personality-chart-context-v2', 'personality-chart-context-v3', 'personality-chart-context-v4', 'personality-chart-context-v5', PERSONALITY_CHART_CONTEXT_VERSION].includes(p.reviewStatus)
                 && p.refs.every(ref => section.evidence.some(item => item.family === 'personality-chart-context' && ref === `${item.system}:${item.detail}`))))))
         && card.pages[index].label === section.heading && card.pages[index].text === section.body
     }))

@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCoupleTimingHistory, findCoupleTurningPoints } from './coupleTimingCards.js'
 import { selfTimingHistoryFromBirthSnapshot, timingHistoryFromBirthSnapshot } from './coupleTimingHistory.js'
+import { decadeOutlook } from './timelineV3/decadeOutlook.js'
 
 const annual = Array.from({ length: 25 }, (_, i) => ({ year: 2005 + i, score: i % 8, themes: ['仕事'], relationshipEvents: i === 7 ? ['出会い・交際開始'] : [] }))
 test('本人の全年度表示は保存出生入力の18歳以降を返し、欠損情報を補完しない', () => {
@@ -66,6 +67,16 @@ test('通常入力の男女で過去年と通常生成の2013〜2032年カード
     if(previous===undefined)delete process.env.ANNUAL_READING_ENGINE
     else process.env.ANNUAL_READING_ENGINE=previous
   }
+})
+
+test('長期の流れは本人の立運から計算し、出生時刻がないときは日付を補わない', () => {
+  const input = { birthDate: '1988-06-12', birthTime: '12:05', birthplace: '東京都', gender: 'male' }
+  const decades = decadeOutlook(input, 2036)
+  assert.ok(decades.length > 0)
+  assert.ok(decades[0].startDate < '2037-01-01' && decades[0].endDate >= '2037-01-01')
+  assert.ok(decades.every((item, index) => index === 0 || item.startDate === decades[index - 1].endDate))
+  assert.notEqual(decades[0].pillar, '壬午')
+  assert.deepEqual(decadeOutlook({ ...input, birthTime: undefined }, 2036), [])
 })
 
 test('guest future years retain the real reference year and match the same years in a shorter range', () => {
