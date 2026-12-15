@@ -95,17 +95,17 @@ export function YouPage({ reading, onSelectYear, onReadAgain }: { reading?: Pers
           <h2 id="contents-title">目次</h2>
           <span>{profile?.nickname ? `${profile.nickname}さんの読みもの` : 'あなたの読みもの'}</span>
         </div>
-        <a href="#personality-chapters"><span>01</span><strong>{manual ? 'わたしの とりせつ' : '性格の章'}</strong><small>{manual ? `性格の${manual.chapters.length}章` : `${chapterList.length}の視点`}</small><IconChevron size={14} /></a>
+        <a href="#personality-chapters"><span>01</span><strong>{manual ? 'わたしの とりせつ' : '性格の章'}</strong><small>{manual ? `${manual.items.length}つの項目` : `${chapterList.length}の視点`}</small><IconChevron size={14} /></a>
         <a href="#personal-years"><span>02</span><strong>年ごとの流れ</strong><small>{hasYears ? `${yearList[0].year} — ${yearList[yearList.length - 1].year}` : '対象年なし'}</small><IconChevron size={14} /></a>
         {partner && <Link to={`/couple/${partner.id}?view=about`}><span>03</span><strong>相手について</strong><small>{partner.name}</small><IconChevron size={14} /></Link>}
         <Link to={partner ? `/couple/${partner.id}` : '/couple'}><span>{partner ? '04' : '03'}</span><strong>ふたりの年表</strong><small>{partner ? partner.name : '相手を登録する'}</small><IconChevron size={14} /></Link>
       </nav>}
 
-      {!focused && <section id="personality-chapters" className="fl-chapters flex flex-col px-5 pb-2 pt-6">
+      {!focused && <section id="personality-chapters" className="fl-chapters flex scroll-mt-14 flex-col px-5 pb-2 pt-6">
         {manual && <section aria-label="わたしの とりせつ">
           <SectionHeading>わたしの とりせつ</SectionHeading>
           <Suspense fallback={<p role="status" className="pb-4 text-sm text-fl-body">とりせつを読み込んでいます…</p>}>
-            <PersonalManual key={app.selfSourceId} reading={manual} identity={manualIdentity} />
+            <PersonalManual key={app.selfSourceId} reading={manual} />
           </Suspense>
         </section>}
         {chapterList.length > 0 && <SectionHeading detail={`${chapterList.length}の視点`}>{manual ? '性格の詳しい鑑定' : '性格の章'}</SectionHeading>}
