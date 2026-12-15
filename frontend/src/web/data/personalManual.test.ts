@@ -41,17 +41,54 @@ test('groups the same reading into five topics and links each extra excerpt to i
   assert.deepEqual(manual.items[3].details.map(part => part.label), ['惹かれるきっかけ', '関係が続く条件'])
 })
 
-test('keeps complete source sentences and preserves the condition in a shortened note', () => {
+test('shows the source-based sequence in an example when the headline contains both steps', () => {
   const manual = personalManual([
     chapter('02', '考え方のくせ',
       '言葉だけで決めにくいときは、小さな案を見える形にし、どこを直すか考えると判断が進みやすい読みです。'),
+    chapter('05', '消耗と回復',
+      '用事が一度に増えたときは、あとで見る連絡や書類をまとめ、自分で選んだ一つから確認すると落ち着きやすい読みです。'),
     chapter('07', '人との距離',
       '会話でお互いの事情を確認して、日々の小さな出来事を共有できる相手とは、仕事でも普段の付き合いでも、関係がゆっくり深まりやすい人です。',
       '「考えてみる。あとで話そう」と言える相手とは、距離を縮めやすいです。'),
   ])!
-  assert.equal(manual.items[0].summary, '言葉だけで決めにくいときは、小さな案を形にして見直すと決めやすいです。')
-  assert.match(manual.items[0].details[0].body, /どこを直すか考えると/u)
+  assert.equal(manual.items[0].summary, '言葉だけで決めにくいときは、案を形にして考えると判断しやすいです。')
+  assert.equal(manual.items[0].details[0].body, 'たとえば、言葉だけで決めにくいときは、小さな案を下書きにします。見返して、直したい箇所に印をつけます。')
   assert.equal(manual.items[1].summary, '「考えてみる。あとで話そう」と言える相手とは、距離を縮めやすいです。')
+  assert.equal(manual.items[2].summary, '用事が重なったら、最初に確認するものを自分で選ぶと落ち着きやすいです。')
+  assert.equal(manual.items[2].details[0].body, 'たとえば、用事が一度に増えたときは、あとで見る連絡や書類を同じメモにまとめます。その中から自分で一つ選び、内容を確認します。')
+})
+
+test('skips a near-copy in favour of an independent example from the reading', () => {
+  const headline = '相談する前に、分かっている情報を手元でまとめます。'
+  const next = '意見が割れた場面では、共通している条件を最初に確かめると話しやすくなります。'
+  const manual = personalManual([
+    chapter('02', '考え方のくせ', headline,
+      `相談する前に、分かっている情報を手元でいったんまとめておきます。${next}`),
+  ])!
+  assert.equal(manual.items[0].summary, headline)
+  assert.equal(manual.items[0].details[0].body, next)
+})
+
+test('uses another approved action when it has a long explanation', () => {
+  const manual = personalManual([
+    chapter('08', '恋の始まり', '相手の選んだ理由を聞けると、関心が育ちやすいです。',
+      '好きなことや考えた案を持ち寄る場なら、どんなやり取りのあとに「また話したい」と感じたかを振り返ると、自分が大切にする距離感を言葉にしやすくなります。'),
+    chapter('09', '関係の築き方', '考えたことを短く共有すると、相手も距離の取り方を決めやすくなります。'),
+  ])!
+  const [start, keep] = manual.items[0].details
+  assert.equal(start.body, '好きなことや考えた案を持ち寄る場なら、「また話したい」と感じたやり取りを振り返ります。')
+  assert.equal(start.href, '/you/chapters/personality-08')
+  assert.equal(keep.href, '/you/chapters/personality-09')
+  assert.ok([...start.body, ...keep.body].length <= 110)
+})
+
+test('offers the detailed chapter when the source has no distinct action or example', () => {
+  const manual = personalManual([
+    chapter('05', '消耗と回復', '用事が重なったときは、やることを増やすと疲れやすいです。'),
+  ])!
+  assert.ok(manual.items[0].summary)
+  assert.equal(manual.items[0].details[0].body, '')
+  assert.equal(manual.items[0].details[0].href, '/you/chapters/personality-05')
 })
 
 test('older and incomplete readings only use a matching chapter that is available', () => {
